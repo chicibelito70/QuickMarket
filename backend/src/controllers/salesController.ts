@@ -2,9 +2,10 @@ import { Request, Response } from 'express';
 import { supabase } from '../lib/supabase';
 
 export const createSale = async (req: Request, res: Response) => {
-  const { cart, subtotal, tax, total, paymentMethod, userId } = req.body;
+  const { items, subtotal, tax, total, payment_method } = req.body;
+  const userId = req.user?.id;
 
-  if (!cart || cart.length === 0) {
+  if (!items || items.length === 0) {
     return res.status(400).json({ message: 'Cart is empty' });
   }
 
@@ -14,47 +15,53 @@ export const createSale = async (req: Request, res: Response) => {
       .from('sales')
       .insert({
         user_id: userId,
-        subtotal,
-        tax,
-        total,
-        payment_method: paymentMethod
+        subtotal: subtotal || (total - tax),
+        tax_amount: tax,
+        total_amount: total,
+        payment_method: payment_method || 'cash'
       })
       .select()
       .single();
 
-    if (saleError) throw saleError;
+    if (saleError) {
+      console.error('Sale Header Error:', saleError);
+      throw saleError;
+    }
 
     // 2. Create Sale Items & Decrement Stock
-    const saleItems = cart.map((item: any) => ({
+    const saleItems = items.map((item: any) => ({
       sale_id: saleData.id,
-      product_id: item.id,
+      product_id: item.product_id,
       quantity: item.quantity,
       unit_price: item.price,
       total_price: item.price * item.quantity
     }));
 
     const { error: itemsError } = await supabase.from('sale_items').insert(saleItems);
-    if (itemsError) throw itemsError;
+    if (itemsError) {
+      console.error('Sale Items Error:', itemsError);
+      throw itemsError;
+    }
 
-    // 3. Update Stocks (Serial approach for simplicity in demo, should be transactioned/batch in prod)
-    for (const item of cart) {
+    // 3. Update Stocks
+    for (const item of items) {
       const { data: product } = await supabase
         .from('products')
         .select('stock')
-        .eq('id', item.id)
+        .eq('id', item.product_id)
         .single();
       
       if (product) {
         await supabase
           .from('products')
           .update({ stock: product.stock - item.quantity })
-          .eq('id', item.id);
+          .eq('id', item.product_id);
       }
     }
 
     res.status(201).json({ message: 'Sale completed successfully', saleId: saleData.id });
   } catch (error: any) {
     console.error('Sale error:', error);
-    res.status(500).json({ message: 'Failed to complete sale', error: error.message });
+    res.status(500).json({ message: 'Failed to complete sale', error: error.message || 'Internal server error' });
   }
 };

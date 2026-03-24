@@ -1,14 +1,14 @@
 -- QuickMarket Updated Database Schema
 -- Run this in the Supabase SQL Editor
 
--- 0. CLEAN SLATE (Optional: Uncomment if you want to wipe existing data)
--- DROP TABLE IF EXISTS public.sale_items CASCADE;
--- DROP TABLE IF EXISTS public.sales CASCADE;
--- DROP TABLE IF EXISTS public.products CASCADE;
--- DROP TABLE IF EXISTS public.profiles CASCADE;
+-- 0. CLEAN SLATE (Recommended: Wipe existing data to avoid column errors)
+DROP TABLE IF EXISTS public.sale_items CASCADE;
+DROP TABLE IF EXISTS public.sales CASCADE;
+DROP TABLE IF EXISTS public.products CASCADE;
+DROP TABLE IF EXISTS public.profiles CASCADE;
 
 -- 1. Profiles (User data & roles)
-CREATE TABLE IF NOT EXISTS public.profiles (
+CREATE TABLE public.profiles (
   id UUID REFERENCES auth.users ON DELETE CASCADE PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
   full_name TEXT,
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
 -- 2. Products (Inventory)
-CREATE TABLE IF NOT EXISTS public.products (
+CREATE TABLE public.products (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   name TEXT NOT NULL,
   sku TEXT UNIQUE NOT NULL, -- Barcode or Internal Code
@@ -37,24 +37,26 @@ CREATE TABLE IF NOT EXISTS public.products (
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 
 -- 3. Sales Headers
-CREATE TABLE IF NOT EXISTS public.sales (
+CREATE TABLE public.sales (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID REFERENCES public.profiles(id),
   customer_name TEXT DEFAULT 'Venta Mostrador',
-  total_amount DECIMAL(10,2) NOT NULL,
+  subtotal DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   tax_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  total_amount DECIMAL(10,2) NOT NULL,
   payment_method TEXT CHECK (payment_method IN ('cash', 'card', 'transfer')) DEFAULT 'cash',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
 ALTER TABLE public.sales ENABLE ROW LEVEL SECURITY;
 
--- 4. Sale Items (Line items)
-CREATE TABLE IF NOT EXISTS public.sale_items (
+CREATE TABLE public.sale_items (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   sale_id UUID REFERENCES public.sales(id) ON DELETE CASCADE NOT NULL,
   product_id UUID REFERENCES public.products(id) NOT NULL,
   quantity INTEGER NOT NULL,
-  price DECIMAL(10,2) NOT NULL,
+  unit_price DECIMAL(10,2) NOT NULL,
+  total_price DECIMAL(10,2) NOT NULL,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -140,3 +142,13 @@ BEGIN
     RAISE NOTICE 'Table sales already in publication';
   END;
 END $$;
+
+-- 9. INITIAL TEST DATA (Seeding)
+INSERT INTO public.products (name, sku, category, price, stock, min_stock)
+VALUES 
+  ('Leche Entera 1L', '750100', 'Lácteos', 1.50, 45, 10),
+  ('Pan de Caja 500g', '750200', 'Panadería', 2.10, 8, 12),
+  ('Arroz Blanco 1kg', '750300', 'Granos', 0.95, 120, 20),
+  ('Aceite de Girasol 1L', '750400', 'Abarrotes', 3.20, 15, 10),
+  ('Detergente Líquido', '750500', 'Limpieza', 5.40, 5, 8)
+ON CONFLICT (sku) DO NOTHING;

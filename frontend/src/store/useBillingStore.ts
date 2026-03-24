@@ -16,23 +16,30 @@ export interface Product {
 interface BillingState {
   cart: Product[];
   isProcessing: boolean;
-  addItem: (product: any) => void;
+  addToCart: (product: any) => void;
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
   getSubtotal: () => number;
   getTax: () => number;
   getTotal: () => number;
-  completeSale: () => Promise<{ success: boolean; error?: string }>;
+  completeSale: (paymentMethod: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 export const useBillingStore = create<BillingState>((set, get) => ({
   cart: [],
   isProcessing: false,
 
-  addItem: (product) => {
+  addToCart: (product) => {
     const { cart } = get();
     const existing = cart.find(item => item.id === product.id);
+
+    const productToAdd = {
+      ...product,
+      price: typeof product.price === 'string' ? parseFloat(product.price) : product.price,
+      barcode: product.sku || product.barcode || '',
+      quantity: 1
+    };
 
     if (existing) {
       set({
@@ -41,7 +48,7 @@ export const useBillingStore = create<BillingState>((set, get) => ({
         )
       });
     } else {
-      set({ cart: [...cart, { ...product, quantity: 1, barcode: product.sku || product.barcode }] });
+      set({ cart: [...cart, productToAdd] });
     }
   },
 
@@ -69,23 +76,23 @@ export const useBillingStore = create<BillingState>((set, get) => ({
 
   getTotal: () => get().getSubtotal() + get().getTax(),
 
-  completeSale: async () => {
-    const { cart, getTotal, getTax, clearCart } = get();
+  completeSale: async (paymentMethod: string) => {
+    const { cart, getTotal, getTax, getSubtotal, clearCart } = get();
     set({ isProcessing: true });
     
     try {
       const { data: { session } } = await supabase.auth.getSession();
       
       const response = await axios.post(`${API_URL}/api/sales`, {
-        customer_name: 'Venta Mostrador',
         items: cart.map(item => ({
           product_id: item.id,
           quantity: item.quantity,
           price: item.price
         })),
-        total: getTotal(),
+        subtotal: getSubtotal(),
         tax: getTax(),
-        payment_method: 'cash'
+        total: getTotal(),
+        payment_method: paymentMethod
       }, {
         headers: {
           'Authorization': `Bearer ${session?.access_token}`
