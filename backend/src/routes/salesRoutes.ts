@@ -1,8 +1,12 @@
 import { Router } from 'express';
-import * as salesController from '../controllers/salesController';
+import { createSale } from '../controllers/salesController';
+import { authenticate } from '../middleware/authMiddleware';
 
 const router = Router();
 
-router.post('/', salesController.createSale);
+// All sales routes require authentication
+router.use(authenticate);
+
+router.post('/', createSale);
 
 export default router;

@@ -1,99 +1,107 @@
 import { create } from 'zustand';
+import axios from 'axios';
+import { supabase } from '../lib/supabase';
+
+const API_URL = 'http://localhost:3000';
 
 export interface Product {
   id: string;
   name: string;
-  barcode: string;
   price: number;
   stock: number;
-  image_url?: string;
-}
-
-export interface CartItem extends Product {
+  barcode: string;
   quantity: number;
 }
 
 interface BillingState {
-  cart: CartItem[];
-  addToCart: (product: Product) => void;
+  cart: Product[];
+  isProcessing: boolean;
+  addItem: (product: any) => void;
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
-  getTotal: () => number;
   getSubtotal: () => number;
   getTax: () => number;
-  isProcessing: boolean;
-  completeSale: (paymentMethod: string) => Promise<{ success: boolean; saleId?: string; error?: string }>;
+  getTotal: () => number;
+  completeSale: () => Promise<{ success: boolean; error?: string }>;
 }
 
 export const useBillingStore = create<BillingState>((set, get) => ({
   cart: [],
   isProcessing: false,
-  
-  addToCart: (product) => set((state) => {
-    const existingItem = state.cart.find((item) => item.id === product.id);
-    if (existingItem) {
-      return {
-        cart: state.cart.map((item) =>
+
+  addItem: (product) => {
+    const { cart } = get();
+    const existing = cart.find(item => item.id === product.id);
+
+    if (existing) {
+      set({
+        cart: cart.map(item => 
           item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
-        ),
-      };
+        )
+      });
+    } else {
+      set({ cart: [...cart, { ...product, quantity: 1, barcode: product.sku || product.barcode }] });
     }
-    return { cart: [...state.cart, { ...product, quantity: 1 }] };
+  },
+
+  removeFromCart: (productId) => set({
+    cart: get().cart.filter(item => item.id !== productId)
   }),
 
-  removeFromCart: (productId) => set((state) => ({
-    cart: state.cart.filter((item) => item.id !== productId),
-  })),
-
-  updateQuantity: (productId, quantity) => set((state) => ({
-    cart: state.cart.map((item) =>
-      item.id === productId ? { ...item, quantity: Math.max(1, quantity) } : item
-    ),
-  })),
+  updateQuantity: (productId, quantity) => {
+    if (quantity <= 0) {
+      get().removeFromCart(productId);
+      return;
+    }
+    set({
+      cart: get().cart.map(item => 
+        item.id === productId ? { ...item, quantity } : item
+      )
+    });
+  },
 
   clearCart: () => set({ cart: [] }),
 
-  getSubtotal: () => {
-    return get().cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  },
+  getSubtotal: () => get().cart.reduce((acc, item) => acc + (item.price * item.quantity), 0),
+  
+  getTax: () => get().getSubtotal() * 0.15, // 15% tax
 
-  getTax: () => {
-    return get().getSubtotal() * 0.15; // Assuming 15% tax
-  },
+  getTotal: () => get().getSubtotal() + get().getTax(),
 
-  getTotal: () => {
-    return get().getSubtotal() + get().getTax();
-  },
-
-  completeSale: async (paymentMethod: string) => {
-    const { cart, getSubtotal, getTax, getTotal } = get();
-    
+  completeSale: async () => {
+    const { cart, getTotal, getTax, clearCart } = get();
     set({ isProcessing: true });
     
     try {
-      const response = await fetch('http://localhost:3000/api/sales', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          cart,
-          subtotal: getSubtotal(),
-          tax: getTax(),
-          total: getTotal(),
-          paymentMethod,
-          userId: '00000000-0000-0000-0000-000000000000' // Mock user ID for now
-        })
+      const { data: { session } } = await supabase.auth.getSession();
+      
+      const response = await axios.post(`${API_URL}/api/sales`, {
+        customer_name: 'Venta Mostrador',
+        items: cart.map(item => ({
+          product_id: item.id,
+          quantity: item.quantity,
+          price: item.price
+        })),
+        total: getTotal(),
+        tax: getTax(),
+        payment_method: 'cash'
+      }, {
+        headers: {
+          'Authorization': `Bearer ${session?.access_token}`
+        }
       });
 
-      const data = await response.json();
-      
-      if (!response.ok) throw new Error(data.message || 'Error al procesar la venta');
-
-      set({ cart: [], isProcessing: false });
-      return { success: true, saleId: data.saleId };
-    } catch (error: any) {
+      clearCart();
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error in completeSale:', err);
+      return { 
+        success: false, 
+        error: err.response?.data?.error || 'No se pudo completar la venta. Verifica tu conexión.' 
+      };
+    } finally {
       set({ isProcessing: false });
-      return { success: false, error: error.message };
     }
   }
 }));
