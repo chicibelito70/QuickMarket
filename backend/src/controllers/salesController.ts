@@ -10,7 +10,26 @@ export const createSale = async (req: Request, res: Response) => {
   }
 
   try {
-    // 1. Create Sale Header
+    // 1. Pre-check stock for all items
+    for (const item of items) {
+      const { data: product, error: stockCheckError } = await supabase
+        .from('products')
+        .select('name, stock')
+        .eq('id', item.product_id)
+        .single();
+
+      if (stockCheckError || !product) {
+        return res.status(404).json({ message: `Producto no encontrado: ${item.product_id}` });
+      }
+
+      if (product.stock < item.quantity) {
+        return res.status(400).json({ 
+          message: `Stock insuficiente para: ${product.name}. Disponible: ${product.stock}` 
+        });
+      }
+    }
+
+    // 2. Create Sale Header
     const { data: saleData, error: saleError } = await supabase
       .from('sales')
       .insert({

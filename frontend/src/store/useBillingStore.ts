@@ -9,8 +9,9 @@ export interface Product {
   name: string;
   price: number;
   stock: number;
-  barcode: string;
-  quantity: number;
+  sku: string;
+  barcode?: string;
+  quantity?: number;
 }
 
 interface BillingState {
@@ -30,25 +31,35 @@ export const useBillingStore = create<BillingState>((set, get) => ({
   cart: [],
   isProcessing: false,
 
-  addToCart: (product) => {
+  addToCart: (product: Product) => {
     const { cart } = get();
-    const existing = cart.find(item => item.id === product.id);
+    const existingItem = cart.find(item => item.id === product.id);
 
-    const productToAdd = {
-      ...product,
-      price: typeof product.price === 'string' ? parseFloat(product.price) : product.price,
-      barcode: product.sku || product.barcode || '',
-      quantity: 1
-    };
-
-    if (existing) {
+    if (existingItem) {
+      // If product is already in cart, check if adding one more exceeds stock
+      const currentQty = existingItem.quantity || 0;
+      if (currentQty + 1 > product.stock) {
+        console.warn(`Cannot add more of ${product.name}. Max stock reached.`);
+        return;
+      }
       set({
-        cart: cart.map(item => 
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+        cart: cart.map(item =>
+          item.id === product.id ? { ...item, quantity: (item.quantity || 0) + 1 } : item
         )
       });
     } else {
-      set({ cart: [...cart, productToAdd] });
+      // If product is not in cart, check if initial stock allows adding 1
+      if (product.stock <= 0) {
+        console.warn(`Cannot add ${product.name}. Out of stock.`);
+        return;
+      }
+      const productToAdd = {
+        ...product,
+        price: typeof product.price === 'string' ? parseFloat(product.price) : product.price,
+        sku: product.sku || '',
+        quantity: 1
+      };
+      set({ cart: [...cart, productToAdd as any] });
     }
   },
 
@@ -70,7 +81,7 @@ export const useBillingStore = create<BillingState>((set, get) => ({
 
   clearCart: () => set({ cart: [] }),
 
-  getSubtotal: () => get().cart.reduce((acc, item) => acc + (item.price * item.quantity), 0),
+  getSubtotal: () => get().cart.reduce((acc, item) => acc + (item.price * (item.quantity || 0)), 0),
   
   getTax: () => 0, // No cobrar impuestos por ahora
   getTotal: () => get().getSubtotal(),
@@ -100,11 +111,11 @@ export const useBillingStore = create<BillingState>((set, get) => ({
 
       clearCart();
       return { success: true };
-    } catch (err: any) {
-      console.error('Error in completeSale:', err);
+    } catch (error: any) {
+      console.error('Error completing sale:', error);
       return { 
         success: false, 
-        error: err.response?.data?.error || 'No se pudo completar la venta. Verifica tu conexión.' 
+        error: error.response?.data?.message || 'Error de conexión con el servidor'
       };
     } finally {
       set({ isProcessing: false });
