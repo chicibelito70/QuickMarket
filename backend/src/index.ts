@@ -1,0 +1,45 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import dotenv from 'dotenv';
+import { supabase } from './lib/supabase';
+
+import salesRoutes from './routes/salesRoutes';
+
+dotenv.config();
+
+const app = express();
+const port = process.env.PORT || 3000;
+
+app.use(helmet());
+app.use(cors());
+app.use(morgan('dev'));
+app.use(express.json());
+
+// Routes
+app.use('/api/sales', salesRoutes);
+
+app.get('/', (req, res) => {
+  res.send('QuickMarket API is running. Health check at /health');
+});
+
+// Basic health check
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Test Supabase connection
+app.get('/api/test-db', async (req, res) => {
+  try {
+    const { data, error } = await supabase.from('products').select('count');
+    if (error) throw error;
+    res.json({ message: 'Database connection successful', data });
+  } catch (error: any) {
+    res.status(500).json({ message: 'Database connection failed', error: error.message });
+  }
+});
+
+app.listen(port, () => {
+  console.log(`🚀 QuickMarket Backend running at http://localhost:${port}`);
+});
