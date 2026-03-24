@@ -72,9 +72,8 @@ export const useBillingStore = create<BillingState>((set, get) => ({
 
   getSubtotal: () => get().cart.reduce((acc, item) => acc + (item.price * item.quantity), 0),
   
-  getTax: () => get().getSubtotal() * 0.15, // 15% tax
-
-  getTotal: () => get().getSubtotal() + get().getTax(),
+  getTax: () => 0, // No cobrar impuestos por ahora
+  getTotal: () => get().getSubtotal(),
 
   completeSale: async (paymentMethod: string) => {
     const { cart, getTotal, getTax, getSubtotal, clearCart } = get();

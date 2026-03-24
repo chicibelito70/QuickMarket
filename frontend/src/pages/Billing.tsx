@@ -105,15 +105,23 @@ const Billing = () => {
     if (cart.length === 0) return;
     
     setError(null);
+    
+    // Capture totals before cart is potentially cleared on success
+    const currentCart = [...cart];
+    const subtotal = getSubtotal();
+    const tax = getTax();
+    const total = getTotal();
+
     const result = await completeSale(paymentMethod);
     
     if (result.success) {
       setSuccess(true);
       // Generate and download PDF
       generateInvoicePDF(
-        cart, 
-        { subtotal: getSubtotal(), tax: getTax(), total: getTotal() }, 
-        `INV-${Date.now().toString().slice(-6)}`
+        currentCart, 
+        { subtotal, tax, total }, 
+        `INV-${Date.now().toString().slice(-6)}`,
+        paymentMethod
       );
       
       setTimeout(() => setSuccess(false), 5000);
