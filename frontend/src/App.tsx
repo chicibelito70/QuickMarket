@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon } from 'lucide-react';
+import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
 import Billing from './pages/Billing';
@@ -52,9 +52,28 @@ const SidebarItem = ({ icon: Icon, label, href, onClick }: any) => {
 };
 
 const AppLayout = ({ children }: { children: React.ReactNode }) => {
-  const { signOut, user } = useAuthStore();
+  const { signOut, user, profile } = useAuthStore();
   const { theme, toggleTheme } = useThemeStore();
   
+  const role = profile?.role || 'cashier';
+  const isActive = profile?.is_active !== false;
+
+  // Redirigir si la cuenta está bloqueada
+  if (!isActive && user) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-6">
+        <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl shadow-2xl border dark:border-slate-800 text-center space-y-4 max-w-sm">
+          <div className="bg-red-100 dark:bg-red-900/30 w-16 h-16 rounded-full flex items-center justify-center mx-auto text-red-600">
+            <Shield size={32} />
+          </div>
+          <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tight">Acceso Bloqueado</h2>
+          <p className="text-sm text-slate-500 font-medium">Tu cuenta ha sido desactivada por el administrador. Contacta con gerencia para más información.</p>
+          <button onClick={() => signOut()} className="bg-primary-600 text-white w-full py-3 rounded-xl font-bold">Cerrar Sesión</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-screen bg-slate-50 dark:bg-slate-950 overflow-hidden font-sans transition-colors duration-300">
       {/* Sidebar */}
@@ -69,9 +88,18 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
         <nav className="flex flex-col gap-1">
           <SidebarItem icon={LayoutDashboard} label="Dashboard" href="/" />
           <SidebarItem icon={ShoppingCart} label="Facturación" href="/billing" />
-          <SidebarItem icon={Package} label="Inventario" href="/inventory" />
-          <SidebarItem icon={Users} label="Empleados" href="/employees" />
-          <SidebarItem icon={FileText} label="Reportes" href="/reports" />
+          
+          {(role === 'admin' || role === 'supervisor') && (
+            <SidebarItem icon={Package} label="Inventario" href="/inventory" />
+          )}
+
+          {role === 'admin' && (
+            <SidebarItem icon={Users} label="Empleados" href="/employees" />
+          )}
+
+          {(role === 'admin' || role === 'supervisor') && (
+            <SidebarItem icon={FileText} label="Reportes" href="/reports" />
+          )}
         </nav>
 
         <div className="mt-auto px-2 mb-20">
@@ -104,11 +132,11 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
           <h2 className="text-lg font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-widest text-xs">Sistema QuickMarket</h2>
           <div className="flex items-center gap-3">
             <div className="text-right hidden sm:block">
-              <p className="text-sm font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">{user?.email?.split('@')[0] || 'Usuario'}</p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">{user?.email}</p>
+              <p className="text-sm font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">{profile?.full_name || 'Cargando...'}</p>
+              <p className="text-[10px] text-primary-600 dark:text-primary-400 font-bold uppercase tracking-wider">{role}</p>
             </div>
             <div className="w-10 h-10 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-primary-700 dark:text-primary-400 font-black shadow-inner">
-              {user?.email?.charAt(0).toUpperCase() || 'U'}
+              {profile?.full_name?.charAt(0).toUpperCase() || 'U'}
             </div>
           </div>
         </header>
@@ -158,10 +186,26 @@ function App() {
               <AppLayout>
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
-                  <Route path="/billing" element={<Billing />} />
-                  <Route path="/inventory" element={<Inventory />} />
-                  <Route path="/employees" element={<Employees />} />
-                  <Route path="/reports" element={<Reports />} />
+                  <Route path="/billing" element={
+                    <ProtectedRoute allowedRoles={['admin', 'supervisor', 'cashier']}>
+                      <Billing />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/inventory" element={
+                    <ProtectedRoute allowedRoles={['admin', 'supervisor']}>
+                      <Inventory />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/employees" element={
+                    <ProtectedRoute allowedRoles={['admin']}>
+                      <Employees />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/reports" element={
+                    <ProtectedRoute allowedRoles={['admin', 'supervisor']}>
+                      <Reports />
+                    </ProtectedRoute>
+                  } />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </AppLayout>

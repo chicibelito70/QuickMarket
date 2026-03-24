@@ -1,0 +1,50 @@
+import { Request, Response } from 'express';
+import { supabase } from '../lib/supabase';
+
+export const createEmployee = async (req: Request, res: Response) => {
+  const { email, password, full_name, role } = req.body;
+
+  if (!email || !password || !full_name) {
+    return res.status(400).json({ error: 'Faltan campos obligatorios (email, password, nombre).' });
+  }
+
+  try {
+    // 1. Create User in Supabase Auth (using Service Role Client)
+    const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
+      email,
+      password,
+      user_metadata: { full_name },
+      email_confirm: true // Force confirmation so the user can log in immediately
+    });
+
+    if (authError) throw authError;
+
+    if (!authUser.user) throw new Error('No se pudo crear el usuario en Auth.');
+
+    // 2. Update the profile created by the DB trigger
+    // We update the 'role' which is 'cashier' by default
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .update({ 
+        full_name, 
+        role: role || 'cashier',
+        is_active: true
+      })
+      .eq('id', authUser.user.id);
+
+    if (profileError) throw profileError;
+
+    res.status(201).json({ 
+      message: 'Empleado creado exitosamente.', 
+      user: {
+        id: authUser.user.id,
+        email: authUser.user.email,
+        full_name,
+        role: role || 'cashier'
+      }
+    });
+  } catch (error: any) {
+    console.error('Error creating employee:', error);
+    res.status(400).json({ error: error.message });
+  }
+};
