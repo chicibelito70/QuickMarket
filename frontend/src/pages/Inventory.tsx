@@ -1,171 +1,347 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Filter, Pencil, Trash2, AlertTriangle, Download, Package } from 'lucide-react';
+import { Search, Plus, Package, AlertTriangle, MoreVertical, Loader2, Filter, Trash2, Tag } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { Product } from '../store/useBillingStore';
+
+interface Product {
+  id: string;
+  name: string;
+  sku: string;
+  category: string;
+  price: number | string;
+  stock: number | string;
+  min_stock: number | string;
+}
+
+interface Category {
+  id: string;
+  name: string;
+}
+
+const INITIAL_FORM_STATE = {
+  name: '',
+  sku: '',
+  category: '',
+  price: '',
+  stock: '',
+  min_stock: '10'
+};
 
 const Inventory = () => {
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterCategory, setFilterCategory] = useState('all');
   
-  // Mock products for initial display
-  const mockProducts: Product[] = [
-    { id: '1', name: 'Leche Enterprise 1L', barcode: '123456', price: 1.50, stock: 5 },
-    { id: '2', name: 'Pan de Molde', barcode: '789012', price: 2.10, stock: 25 },
-    { id: '3', name: 'Arroz Extra 1kg', barcode: '345678', price: 0.95, stock: 10 },
-  ];
+  // Modals state
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  
+  // Form states
+  const [editingProduct, setEditingProduct] = useState<string | null>(null);
+  const [formData, setFormData] = useState(INITIAL_FORM_STATE);
+  const [newCatName, setNewCatName] = useState('');
+  
+  const [saving, setSaving] = useState(false);
+  const [savingCat, setSavingCat] = useState(false);
 
   useEffect(() => {
-    fetchProducts();
+    fetchData();
   }, []);
 
-  const fetchProducts = async () => {
+  const fetchData = async () => {
     setLoading(true);
-    try {
-      const { data, error } = await supabase.from('products').select('*').order('name');
-      if (error) throw error;
-      setProducts(data || mockProducts);
-    } catch (err) {
-      console.error('Error fetching products:', err);
-      setProducts(mockProducts);
-    } finally {
-      setLoading(false);
+    await Promise.all([fetchProducts(), fetchCategories()]);
+    setLoading(false);
+  };
+
+  const fetchProducts = async () => {
+    const { data, error } = await supabase
+      .from('products')
+      .select('*')
+      .order('name', { ascending: true });
+
+    if (error) console.error('Error products:', error);
+    else setProducts(data || []);
+  };
+
+  const fetchCategories = async () => {
+    const { data, error } = await supabase
+      .from('categories')
+      .select('*')
+      .order('name', { ascending: true });
+
+    if (error) console.error('Error categories:', error);
+    else {
+      setCategories(data || []);
+      if (data && data.length > 0 && !formData.category) {
+        setFormData(prev => ({ ...prev, category: data[0].name }));
+      }
     }
   };
 
-  const filteredProducts = products.filter(p => 
-    p.name.toLowerCase().includes(search.toLowerCase()) || 
-    p.barcode.includes(search)
-  );
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    
+    setSavingCat(true);
+    const { error } = await supabase
+      .from('categories')
+      .insert([{ name: newCatName.trim() }]);
+    
+    if (error) {
+      alert('Error: ' + error.message);
+    } else {
+      setNewCatName('');
+      fetchCategories();
+    }
+    setSavingCat(false);
+  };
+
+  const handleDeleteCategory = async (id: string, name: string) => {
+    if (window.confirm(`¿Eliminar categoría "${name}"? Los productos con esta categoría no se borrarán.`)) {
+      const { error } = await supabase.from('categories').delete().eq('id', id);
+      if (error) alert('Error: ' + error.message);
+      else fetchCategories();
+    }
+  };
+
+  const handleOpenModal = (product?: Product) => {
+    if (product) {
+      setEditingProduct(product.id);
+      setFormData({
+        name: product.name,
+        sku: product.sku,
+        category: product.category || (categories[0]?.name || ''),
+        price: product.price.toString(),
+        stock: product.stock.toString(),
+        min_stock: (product.min_stock || 10).toString()
+      });
+    } else {
+      setEditingProduct(null);
+      setFormData({ ...INITIAL_FORM_STATE, category: categories[0]?.name || '' });
+    }
+    setIsModalOpen(true);
+  };
+
+  const handleDeleteProduct = async (id: string, name: string) => {
+    if (window.confirm(`¿Estás seguro de eliminar "${name}"?`)) {
+      const { error } = await supabase.from('products').delete().eq('id', id);
+      if (error) alert('Error: ' + error.message);
+      else fetchProducts();
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+
+    const productData = {
+      name: formData.name,
+      sku: formData.sku,
+      category: formData.category,
+      price: parseFloat(formData.price),
+      stock: parseInt(formData.stock),
+      min_stock: parseInt(formData.min_stock)
+    };
+
+    try {
+      if (editingProduct) {
+        const { error } = await supabase.from('products').update(productData).eq('id', editingProduct);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('products').insert([productData]);
+        if (error) throw error;
+      }
+      setIsModalOpen(false);
+      fetchProducts();
+    } catch (err: any) {
+      alert('Error: ' + err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filteredProducts = products.filter(p => {
+    const matchesSearch = (p.name?.toLowerCase().includes(searchTerm.toLowerCase())) || 
+                         (p.sku?.toLowerCase().includes(searchTerm.toLowerCase()));
+    const matchesCategory = filterCategory === 'all' || p.category === filterCategory;
+    return matchesSearch && matchesCategory;
+  });
+
+  if (loading) {
+    return (
+      <div className="min-h-[400px] flex items-center justify-center p-8">
+        <Loader2 className="animate-spin text-primary-600" size={48} />
+      </div>
+    );
+  }
 
   return (
-    <div className="p-4 lg:p-8 flex flex-col gap-6">
-      {/* Header & Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="p-4 lg:p-8 flex flex-col gap-6 transition-colors duration-300">
+      <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Inventario</h1>
-          <p className="text-slate-500">Gestiona tus productos y niveles de stock</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Inventario</h1>
+          <p className="text-slate-500 dark:text-slate-400 text-sm">Gestiona productos y categorías</p>
         </div>
-        <div className="flex gap-2">
-          <button className="flex items-center gap-2 bg-slate-100 text-slate-700 px-4 py-2 rounded-lg font-medium hover:bg-slate-200 transition-colors">
-            <Download size={20} />
-            Exportar
+        <div className="flex gap-3">
+          <button 
+            onClick={() => setIsCategoryModalOpen(true)}
+            className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-4 py-2 rounded-lg font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors border border-slate-200 dark:border-slate-700"
+          >
+            <Tag size={18} />
+            <span className="hidden sm:inline">Categorías</span>
           </button>
           <button 
-            onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 bg-primary-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-primary-700 transition-colors shadow-lg shadow-primary-200"
+            onClick={() => handleOpenModal()}
+            className="flex items-center gap-2 bg-primary-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-primary-700 transition-colors shadow-lg shadow-primary-100"
           >
             <Plus size={20} />
-            Nuevo Producto
+            <span>Nuevo</span>
           </button>
         </div>
       </div>
 
-      {/* Stats Quick View */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-primary-50 text-primary-600 rounded-lg">
-            <Package size={24} />
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap gap-4 items-center">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-3 top-2.5 text-slate-400" size={18} />
+            <input 
+              type="text" 
+              placeholder="Buscar..." 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10 pr-4 py-2 w-full border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+            />
           </div>
-          <div>
-            <p className="text-sm text-slate-500 font-medium">Total Productos</p>
-            <p className="text-2xl font-bold text-slate-900">{products.length}</p>
-          </div>
+          <select 
+            value={filterCategory}
+            onChange={(e) => setFilterCategory(e.target.value)}
+            className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+          >
+            <option value="all">Todas las categorías</option>
+            {categories.map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
+          </select>
         </div>
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-red-50 text-red-600 rounded-lg">
-            <AlertTriangle size={24} />
-          </div>
-          <div>
-            <p className="text-sm text-slate-500 font-medium">Bajo Stock</p>
-            <p className="text-2xl font-bold text-slate-900">{products.filter(p => (p.stock || 0) < 12).length}</p>
-          </div>
-        </div>
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-slate-50 text-slate-600 rounded-lg">
-            <Filter size={24} />
-          </div>
-          <div>
-            <p className="text-sm text-slate-500 font-medium">Categorías</p>
-            <p className="text-2xl font-bold text-slate-900">8</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Search & Filters */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-            <Search size={20} />
-          </div>
-          <input
-            type="text"
-            placeholder="Buscar por nombre o código de barras..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="block w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all font-medium"
-          />
-        </div>
-        <select className="bg-slate-50 border border-slate-300 text-slate-900 rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2.5 font-medium">
-          <option value="">Todas las categorías</option>
-          <option value="lacteos">Lácteos</option>
-          <option value="panaderia">Panadería</option>
-          <option value="abarrotes">Abarrotes</option>
-        </select>
-      </div>
-
-      {/* Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left text-slate-500">
-            <thead className="text-xs text-slate-700 uppercase bg-slate-50 border-b border-slate-200">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500">
               <tr>
-                <th className="px-6 py-4 font-semibold">Producto</th>
-                <th className="px-6 py-4 font-semibold">Código</th>
-                <th className="px-6 py-4 font-semibold">Precio</th>
-                <th className="px-6 py-4 font-semibold text-center">Stock</th>
-                <th className="px-6 py-4 font-semibold text-right">Acciones</th>
+                <th className="px-6 py-4">Producto</th>
+                <th className="px-6 py-4">Categoría</th>
+                <th className="px-6 py-4 text-center">Precio</th>
+                <th className="px-6 py-4 text-center">Stock</th>
+                <th className="px-6 py-4 text-right">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredProducts.map((product) => (
-                <tr key={product.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-6 py-4">
-                    <div className="font-semibold text-slate-900">{product.name}</div>
-                    <div className="text-xs text-slate-400">Sin descripción</div>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {filteredProducts.map(product => (
+                <tr key={product.id} className="hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  <td className="px-6 py-4 font-bold text-slate-900 dark:text-white">
+                    {product.name}
+                    <div className="text-[10px] text-slate-400 font-mono uppercase">{product.sku}</div>
                   </td>
-                  <td className="px-6 py-4 font-mono">{product.barcode}</td>
-                  <td className="px-6 py-4 font-bold text-slate-900">${product.price.toFixed(2)}</td>
+                  <td className="px-6 py-4">
+                    <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider">
+                      {product.category || 'VARIOS'}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 font-bold text-center text-slate-900 dark:text-white">${(Number(product.price) || 0).toFixed(2)}</td>
                   <td className="px-6 py-4 text-center">
-                    <span className={`px-2 py-1 rounded-full text-xs font-bold ${
-                      (product.stock || 0) < 12 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
-                    }`}>
-                      {product.stock} unidades
+                    <span className={`font-bold ${(Number(product.stock) || 0) <= (Number(product.min_stock) || 10) ? 'text-red-600' : 'text-slate-700 dark:text-slate-300'}`}>
+                      {product.stock}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <div className="flex justify-end gap-2">
-                      <button className="p-2 hover:bg-primary-50 text-slate-400 hover:text-primary-600 rounded-lg transition-colors">
-                        <Pencil size={18} />
-                      </button>
-                      <button className="p-2 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-lg transition-colors">
-                        <Trash2 size={18} />
-                      </button>
-                    </div>
+                    <button onClick={() => handleOpenModal(product)} className="p-2 text-slate-400 hover:text-primary-600"><MoreVertical size={18} /></button>
+                    <button onClick={() => handleDeleteProduct(product.id, product.name)} className="p-2 text-slate-200 dark:text-slate-700 hover:text-red-500"><Trash2 size={18} /></button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        
-        {filteredProducts.length === 0 && (
-          <div className="p-12 text-center text-slate-400">
-            No se encontraron productos coincidentes
-          </div>
-        )}
       </div>
+
+      {/* Categories Modal */}
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl shadow-xl border dark:border-slate-800">
+            <div className="p-6 border-b dark:border-slate-800 flex justify-between items-center">
+              <h2 className="text-xl font-bold dark:text-white">Gobernar Categorías</h2>
+              <button onClick={() => setIsCategoryModalOpen(false)}><Plus size={24} className="rotate-45 text-slate-400" /></button>
+            </div>
+            <div className="p-6 space-y-4">
+              <form onSubmit={handleAddCategory} className="flex gap-2">
+                <input 
+                  type="text" 
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="Nueva categoría..."
+                  className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-sm text-slate-900 dark:text-white"
+                />
+                <button 
+                  disabled={savingCat}
+                  className="bg-primary-600 text-white p-2 rounded-lg hover:bg-primary-700"
+                >
+                  {savingCat ? <Loader2 className="animate-spin" size={18} /> : <Plus size={18} />}
+                </button>
+              </form>
+              <div className="max-h-60 overflow-y-auto space-y-2">
+                {categories.map(cat => (
+                  <div key={cat.id} className="flex justify-between items-center p-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg group">
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{cat.name}</span>
+                    <button onClick={() => handleDeleteCategory(cat.id, cat.name)} className="text-slate-300 hover:text-red-500"><Trash2 size={16} /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Product Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl border dark:border-slate-800">
+            <div className="p-6 border-b dark:border-slate-800 flex justify-between items-center">
+              <h2 className="text-xl font-bold dark:text-white">{editingProduct ? 'Editar Producto' : 'Nuevo Producto'}</h2>
+              <button onClick={() => setIsModalOpen(false)}><Plus size={24} className="rotate-45 text-slate-400" /></button>
+            </div>
+            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2 space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Nombre</label>
+                  <input required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">SKU</label>
+                  <input required value={formData.sku} onChange={(e) => setFormData({...formData, sku: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Categoría</label>
+                  <select value={formData.category} onChange={(e) => setFormData({...formData, category: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white">
+                    {categories.map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Precio</label>
+                  <input required type="number" step="0.01" value={formData.price} onChange={(e) => setFormData({...formData, price: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Stock</label>
+                  <input required type="number" value={formData.stock} onChange={(e) => setFormData({...formData, stock: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white" />
+                </div>
+              </div>
+              <div className="flex gap-3 pt-6 border-t dark:border-slate-800">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-2.5 border dark:border-slate-700 rounded-lg font-bold dark:text-white">Cancelar</button>
+                <button type="submit" disabled={saving} className="flex-1 bg-primary-600 text-white py-2.5 rounded-lg font-bold shadow-lg shadow-primary-500/20">{saving ? <Loader2 className="animate-spin mx-auto" size={20} /> : editingProduct ? 'Actualizar' : 'Crear'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

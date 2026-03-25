@@ -1,7 +1,14 @@
--- QuickMarket Database Schema
+-- QuickMarket Updated Database Schema
+-- Run this in the Supabase SQL Editor
+
+-- 0. CLEAN SLATE (Recommended: Wipe existing data to avoid column errors)
+DROP TABLE IF EXISTS public.sale_items CASCADE;
+DROP TABLE IF EXISTS public.sales CASCADE;
+DROP TABLE IF EXISTS public.products CASCADE;
+DROP TABLE IF EXISTS public.profiles CASCADE;
 
 -- 1. Profiles (User data & roles)
-CREATE TABLE IF NOT EXISTS public.profiles (
+CREATE TABLE public.profiles (
   id UUID REFERENCES auth.users ON DELETE CASCADE PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
   full_name TEXT,
@@ -14,50 +21,36 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
 -- 2. Products (Inventory)
-CREATE TABLE IF NOT EXISTS public.products (
+CREATE TABLE public.products (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   name TEXT NOT NULL,
-  barcode TEXT UNIQUE NOT NULL,
-  description TEXT,
+  sku TEXT UNIQUE NOT NULL, -- Barcode or Internal Code
+  category TEXT,
   price DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   stock INTEGER NOT NULL DEFAULT 0,
-  low_stock_threshold INTEGER NOT NULL DEFAULT 12,
+  min_stock INTEGER NOT NULL DEFAULT 10, -- Notification threshold
   image_url TEXT,
-  category TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 
--- 3. Inventory Transactions (History)
-CREATE TABLE IF NOT EXISTS public.inventory_transactions (
+-- 3. Sales Headers
+CREATE TABLE public.sales (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  product_id UUID REFERENCES public.products(id) ON DELETE CASCADE NOT NULL,
-  user_id UUID REFERENCES public.profiles(id) NOT NULL,
-  type TEXT CHECK (type IN ('IN', 'OUT', 'ADJUSTMENT')) NOT NULL,
-  quantity INTEGER NOT NULL,
-  reason TEXT,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
-ALTER TABLE public.inventory_transactions ENABLE ROW LEVEL SECURITY;
-
--- 4. Sales Headers
-CREATE TABLE IF NOT EXISTS public.sales (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  user_id UUID REFERENCES public.profiles(id) NOT NULL,
-  total DECIMAL(10,2) NOT NULL,
-  subtotal DECIMAL(10,2) NOT NULL,
-  tax DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  user_id UUID REFERENCES public.profiles(id),
+  customer_name TEXT DEFAULT 'Venta Mostrador',
+  subtotal DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  tax_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  total_amount DECIMAL(10,2) NOT NULL,
   payment_method TEXT CHECK (payment_method IN ('cash', 'card', 'transfer')) DEFAULT 'cash',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
 ALTER TABLE public.sales ENABLE ROW LEVEL SECURITY;
 
--- 5. Sale Items (Line items)
-CREATE TABLE IF NOT EXISTS public.sale_items (
+CREATE TABLE public.sale_items (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   sale_id UUID REFERENCES public.sales(id) ON DELETE CASCADE NOT NULL,
   product_id UUID REFERENCES public.products(id) NOT NULL,
@@ -69,18 +62,24 @@ CREATE TABLE IF NOT EXISTS public.sale_items (
 
 ALTER TABLE public.sale_items ENABLE ROW LEVEL SECURITY;
 
--- 6. Activity Logs
-CREATE TABLE IF NOT EXISTS public.activity_logs (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  user_id UUID REFERENCES public.profiles(id) NOT NULL,
-  action TEXT NOT NULL,
-  details JSONB,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
+-- 5. TRIGGER: Automatically create profile on signup
+-- This function runs every time a new user is created in Supabase Auth
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+BEGIN
+  INSERT INTO public.profiles (id, email, full_name, role)
+  VALUES (new.id, new.email, new.raw_user_meta_data->>'full_name', 'cashier');
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
-ALTER TABLE public.activity_logs ENABLE ROW LEVEL SECURITY;
+-- Trigger to call the function
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();
 
--- TRIGGERS for updated_at
+-- TRIGGER: Update updated_at column
 CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -89,17 +88,67 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
+-- Profiles Trigger
+DROP TRIGGER IF EXISTS update_profiles_updated_at ON public.profiles;
 CREATE TRIGGER update_profiles_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE PROCEDURE update_updated_at_column();
+
+-- Products Trigger
+DROP TRIGGER IF EXISTS update_products_updated_at ON public.products;
 CREATE TRIGGER update_products_updated_at BEFORE UPDATE ON public.products FOR EACH ROW EXECUTE PROCEDURE update_updated_at_column();
 
--- POLICIES (Example Admin access)
--- Note: These are basic and should be refined based on specific role requirements
-CREATE POLICY "Admins can do everything on profiles" ON public.profiles FOR ALL TO authenticated USING (auth.jwt() ->> 'role' = 'admin');
+-- 7. RLS POLICIES
+-- NOTE: In production, refine these policies for better security.
+
+-- Profiles Policies
+DROP POLICY IF EXISTS "Public profiles are viewable by authenticated" ON public.profiles;
+DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
 CREATE POLICY "Public profiles are viewable by authenticated" ON public.profiles FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Users can update own profile" ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id);
 
-CREATE POLICY "All authenticated can view products" ON public.products FOR SELECT TO authenticated USING (true);
-CREATE POLICY "Supervisors and Admins can manage products" ON public.products FOR ALL TO authenticated USING (auth.jwt() ->> 'role' IN ('admin', 'supervisor'));
+-- Products Policies
+DROP POLICY IF EXISTS "Products readable by authenticated" ON public.products;
+DROP POLICY IF EXISTS "Admin/Supervisor can manage products" ON public.products;
+CREATE POLICY "Products readable by authenticated" ON public.products FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Admin/Supervisor can manage products" ON public.products 
+  FOR ALL TO authenticated 
+  USING (EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role IN ('admin', 'supervisor')));
 
--- Realtime settings
-ALTER PUBLICATION supabase_realtime ADD TABLE public.products;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.sales;
+-- Sales Policies
+DROP POLICY IF EXISTS "Sales readable by authenticated" ON public.sales;
+DROP POLICY IF EXISTS "Authenticated users can insert sales" ON public.sales;
+CREATE POLICY "Sales readable by authenticated" ON public.sales FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Authenticated users can insert sales" ON public.sales FOR INSERT TO authenticated WITH CHECK (true);
+
+-- Sale Items Policies
+DROP POLICY IF EXISTS "Sale items readable by authenticated" ON public.sale_items;
+DROP POLICY IF EXISTS "Authenticated users can insert sale items" ON public.sale_items;
+CREATE POLICY "Sale items readable by authenticated" ON public.sale_items FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Authenticated users can insert sale items" ON public.sale_items FOR INSERT TO authenticated WITH CHECK (true);
+
+-- 8. Realtime (Dashboard updates)
+-- We use a DO block to safely add tables to the publication without errors if they already exist
+DO $$
+BEGIN
+  -- Attempt to add tables to the publication, ignoring "already exists" errors
+  BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.products;
+  EXCEPTION WHEN duplicate_object THEN
+    RAISE NOTICE 'Table products already in publication';
+  END;
+
+  BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.sales;
+  EXCEPTION WHEN duplicate_object THEN
+    RAISE NOTICE 'Table sales already in publication';
+  END;
+END $$;
+
+-- 9. INITIAL TEST DATA (Seeding)
+INSERT INTO public.products (name, sku, category, price, stock, min_stock)
+VALUES 
+  ('Leche Entera 1L', '750100', 'Lácteos', 1.50, 45, 10),
+  ('Pan de Caja 500g', '750200', 'Panadería', 2.10, 8, 12),
+  ('Arroz Blanco 1kg', '750300', 'Granos', 0.95, 120, 20),
+  ('Aceite de Girasol 1L', '750400', 'Abarrotes', 3.20, 15, 10),
+  ('Detergente Líquido', '750500', 'Limpieza', 5.40, 5, 8)
+ON CONFLICT (sku) DO NOTHING;

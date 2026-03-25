@@ -1,99 +1,124 @@
 import { create } from 'zustand';
+import axios from 'axios';
+import { supabase } from '../lib/supabase';
+
+const API_URL = 'http://localhost:3000';
 
 export interface Product {
   id: string;
   name: string;
-  barcode: string;
   price: number;
   stock: number;
-  image_url?: string;
-}
-
-export interface CartItem extends Product {
-  quantity: number;
+  sku: string;
+  barcode?: string;
+  quantity?: number;
 }
 
 interface BillingState {
-  cart: CartItem[];
-  addToCart: (product: Product) => void;
+  cart: Product[];
+  isProcessing: boolean;
+  addToCart: (product: any) => void;
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
-  getTotal: () => number;
   getSubtotal: () => number;
   getTax: () => number;
-  isProcessing: boolean;
-  completeSale: (paymentMethod: string) => Promise<{ success: boolean; saleId?: string; error?: string }>;
+  getTotal: () => number;
+  completeSale: (paymentMethod: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 export const useBillingStore = create<BillingState>((set, get) => ({
   cart: [],
   isProcessing: false,
-  
-  addToCart: (product) => set((state) => {
-    const existingItem = state.cart.find((item) => item.id === product.id);
+
+  addToCart: (product: Product) => {
+    const { cart } = get();
+    const existingItem = cart.find(item => item.id === product.id);
+
     if (existingItem) {
-      return {
-        cart: state.cart.map((item) =>
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
-        ),
+      // If product is already in cart, check if adding one more exceeds stock
+      const currentQty = existingItem.quantity || 0;
+      if (currentQty + 1 > product.stock) {
+        console.warn(`Cannot add more of ${product.name}. Max stock reached.`);
+        return;
+      }
+      set({
+        cart: cart.map(item =>
+          item.id === product.id ? { ...item, quantity: (item.quantity || 0) + 1 } : item
+        )
+      });
+    } else {
+      // If product is not in cart, check if initial stock allows adding 1
+      if (product.stock <= 0) {
+        console.warn(`Cannot add ${product.name}. Out of stock.`);
+        return;
+      }
+      const productToAdd = {
+        ...product,
+        price: typeof product.price === 'string' ? parseFloat(product.price) : product.price,
+        sku: product.sku || '',
+        quantity: 1
       };
+      set({ cart: [...cart, productToAdd as any] });
     }
-    return { cart: [...state.cart, { ...product, quantity: 1 }] };
+  },
+
+  removeFromCart: (productId) => set({
+    cart: get().cart.filter(item => item.id !== productId)
   }),
 
-  removeFromCart: (productId) => set((state) => ({
-    cart: state.cart.filter((item) => item.id !== productId),
-  })),
-
-  updateQuantity: (productId, quantity) => set((state) => ({
-    cart: state.cart.map((item) =>
-      item.id === productId ? { ...item, quantity: Math.max(1, quantity) } : item
-    ),
-  })),
+  updateQuantity: (productId, quantity) => {
+    if (quantity <= 0) {
+      get().removeFromCart(productId);
+      return;
+    }
+    set({
+      cart: get().cart.map(item => 
+        item.id === productId ? { ...item, quantity } : item
+      )
+    });
+  },
 
   clearCart: () => set({ cart: [] }),
 
-  getSubtotal: () => {
-    return get().cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  },
-
-  getTax: () => {
-    return get().getSubtotal() * 0.15; // Assuming 15% tax
-  },
-
-  getTotal: () => {
-    return get().getSubtotal() + get().getTax();
-  },
+  getSubtotal: () => get().cart.reduce((acc, item) => acc + (item.price * (item.quantity || 0)), 0),
+  
+  getTax: () => 0, // No cobrar impuestos por ahora
+  getTotal: () => get().getSubtotal(),
 
   completeSale: async (paymentMethod: string) => {
-    const { cart, getSubtotal, getTax, getTotal } = get();
-    
+    const { cart, getTotal, getTax, getSubtotal, clearCart } = get();
     set({ isProcessing: true });
     
     try {
-      const response = await fetch('http://localhost:3000/api/sales', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          cart,
-          subtotal: getSubtotal(),
-          tax: getTax(),
-          total: getTotal(),
-          paymentMethod,
-          userId: '00000000-0000-0000-0000-000000000000' // Mock user ID for now
-        })
+      const { data: { session } } = await supabase.auth.getSession();
+      
+      const response = await axios.post(`${API_URL}/api/sales`, {
+        items: cart.map(item => ({
+          product_id: item.id,
+          quantity: item.quantity,
+          price: item.price
+        })),
+        subtotal: getSubtotal(),
+        tax: getTax(),
+        total: getTotal(),
+        payment_method: paymentMethod
+      }, {
+        headers: {
+          'Authorization': `Bearer ${session?.access_token}`
+        }
       });
 
-      const data = await response.json();
-      
-      if (!response.ok) throw new Error(data.message || 'Error al procesar la venta');
-
-      set({ cart: [], isProcessing: false });
-      return { success: true, saleId: data.saleId };
+      clearCart();
+      return { success: true };
     } catch (error: any) {
+      console.error('Error completing sale:', error);
+      return { 
+        success: false, 
+        error: error.response?.data?.message || 'Error de conexión con el servidor'
+      };
+    } finally {
       set({ isProcessing: false });
-      return { success: false, error: error.message };
     }
   }
 }));

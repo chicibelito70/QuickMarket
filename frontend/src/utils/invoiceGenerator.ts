@@ -1,8 +1,8 @@
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
-import { CartItem } from '../store/useBillingStore';
+import { Product } from '../store/useBillingStore';
 
-export const generateInvoicePDF = (cart: CartItem[], totals: { subtotal: number, tax: number, total: number }, saleId: string) => {
+export const generateInvoicePDF = (cart: Product[], totals: { subtotal: number, tax: number, total: number }, saleId: string, paymentMethod: string) => {
   const doc = new jsPDF({
     unit: 'mm',
     format: [80, 200] // Thermal printer format (80mm width)
@@ -21,7 +21,7 @@ export const generateInvoicePDF = (cart: CartItem[], totals: { subtotal: number,
   // Sale ID & Date
   doc.setFontSize(8);
   doc.text(`Factura #: ${saleId.slice(0, 8).toUpperCase()}`, 5, 35);
-  doc.text(`Fecha: ${new Date().toLocaleString()}`, 5, 40);
+  doc.text(`Fecha/Hora: ${new Date().toLocaleDateString('es-ES')} ${new Date().toLocaleTimeString('es-ES')}`, 5, 40);
 
   // Table
   const tableData = cart.map(item => [
@@ -47,21 +47,31 @@ export const generateInvoicePDF = (cart: CartItem[], totals: { subtotal: number,
 
   const finalY = (doc as any).lastAutoTable.finalY + 5;
 
-  // Totals
-  doc.text(`Subtotal:`, 45, finalY);
-  doc.text(`$${totals.subtotal.toFixed(2)}`, 75, finalY, { align: 'right' });
+  const totalsY = finalY;
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Subtotal:`, 45, totalsY);
+  doc.text(`$${totals.subtotal.toFixed(2)}`, 75, totalsY, { align: 'right' });
   
-  doc.text(`IVA (15%):`, 45, finalY + 4);
-  doc.text(`$${totals.tax.toFixed(2)}`, 75, finalY + 4, { align: 'right' });
+  doc.text(`IVA (15%):`, 45, totalsY + 4);
+  doc.text(`$${totals.tax.toFixed(2)}`, 75, totalsY + 4, { align: 'right' });
 
-  doc.setFontSize(10);
+  // Divider before total
+  doc.line(40, totalsY + 6, 75, totalsY + 6);
+
+  doc.setFontSize(11);
   doc.setFont('helvetica', 'bold');
-  doc.text(`TOTAL:`, 45, finalY + 10);
-  doc.text(`$${totals.total.toFixed(2)}`, 75, finalY + 10, { align: 'right' });
+  doc.text(`TOTAL:`, 45, totalsY + 12);
+  doc.text(`$${totals.total.toFixed(2)}`, 75, totalsY + 12, { align: 'right' });
+  
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'italic');
+  const methodLabel = paymentMethod === 'cash' ? 'EFECTIVO' : paymentMethod === 'card' ? 'TARJETA' : 'TRANSFERENCIA';
+  doc.text(`Método de Pago: ${methodLabel}`, 40, totalsY + 18, { align: 'center' });
 
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
-  doc.text('¡Gracias por su compra!', 40, finalY + 20, { align: 'center' });
+  doc.text('¡Gracias por su compra!', 40, totalsY + 28, { align: 'center' });
 
   doc.save(`Factura_${saleId.slice(0, 8)}.pdf`);
 };
