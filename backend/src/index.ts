@@ -42,6 +42,6 @@ app.get('/api/test-db', async (req, res) => {
   }
 });
 
-app.listen(port, () => {
-  console.log(`🚀 QuickMarket Backend running at http://localhost:${port}`);
+app.listen(Number(port), '0.0.0.0', () => {
+  console.log(`🚀 QuickMarket Backend running at http://0.0.0.0:${port}`);
 });

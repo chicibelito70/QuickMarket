@@ -78,9 +78,9 @@ const Employees = () => {
           })
           .eq('id', editingEmployee.id);
         if (error) throw error;
-      } else {
         // CREATE New Employee (via Backend Admin API)
-        const response = await fetch('http://localhost:3000/api/employees', {
+        const apiUrl = `http://${window.location.hostname}:3000/api/employees`;
+        const response = await fetch(apiUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
