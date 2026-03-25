@@ -91,22 +91,19 @@ export const useBillingStore = create<BillingState>((set, get) => ({
     set({ isProcessing: true });
     
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      const response = await axios.post(`${API_URL}/api/sales`, {
-        items: cart.map(item => ({
-          product_id: item.id,
-          quantity: item.quantity,
-          price: item.price
+      const apiUrl = `http://${window.location.hostname}:3000/api/sales`;
+      await axios.post(apiUrl, {
+        cart: cart.map(item => ({
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity
         })),
         subtotal: getSubtotal(),
         tax: getTax(),
         total: getTotal(),
-        payment_method: paymentMethod
-      }, {
-        headers: {
-          'Authorization': `Bearer ${session?.access_token}`
-        }
+        paymentMethod: paymentMethod,
+        userId: '00000000-0000-0000-0000-000000000000' // Mock user ID for V2 proto
       });
 
       clearCart();

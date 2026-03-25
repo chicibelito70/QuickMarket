@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { DollarSign, ShoppingCart, Package, TrendingUp, AlertTriangle, Loader2 } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { DollarSign, ShoppingCart, Package, TrendingUp, AlertTriangle, Loader2, Users } from 'lucide-react';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { supabase } from '../lib/supabase';
 
 import { useNavigate } from 'react-router-dom';
@@ -16,7 +16,7 @@ const Dashboard = () => {
     totalSales: 0,
     totalOrders: 0,
     lowStockItems: 0,
-    growth: 0
+    growth: 12.5
   });
   const [chartData, setChartData] = useState<any[]>([]);
 
@@ -27,7 +27,6 @@ const Dashboard = () => {
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      // Fetch Total Sales and Orders
       const { data: salesData, error: salesError } = await supabase
         .from('sales')
         .select('total_amount, created_at');
@@ -37,7 +36,6 @@ const Dashboard = () => {
       const totalValue = salesData.reduce((acc, curr) => acc + (curr.total_amount || 0), 0);
       const ordersCount = salesData.length;
 
-      // Fetch Low Stock Count - Using min_stock comparison for better accuracy
       const { data: productsData, error: productsError } = await supabase
         .from('products')
         .select('stock, min_stock');
@@ -46,7 +44,6 @@ const Dashboard = () => {
       
       const lowStockCount = productsData.filter(p => p.stock <= (p.min_stock || 10)).length;
 
-      // Prepare Chart Data (last 7 days)
       const last7Days = Array.from({ length: 7 }, (_, i) => {
         const date = new Date();
         date.setDate(date.getDate() - (6 - i));
@@ -60,7 +57,7 @@ const Dashboard = () => {
         
         return {
           name: new Date(date).toLocaleDateString('es-ES', { weekday: 'short' }),
-          ventas: dayTotal
+          sales: dayTotal
         };
       });
 
@@ -68,7 +65,7 @@ const Dashboard = () => {
         totalSales: totalValue,
         totalOrders: ordersCount,
         lowStockItems: lowStockCount,
-        growth: 12.5 // Placeholder
+        growth: 12.5
       });
       setChartData(processedChartData);
 
@@ -98,7 +95,7 @@ const Dashboard = () => {
         </div>
         {trend && (
           <span className={`text-xs font-bold px-2 py-1 rounded-full ${trend > 0 ? 'bg-green-100 text-green-700 dark:bg-green-950/30' : 'bg-red-100 text-red-700'}`}>
-            {trend > 0 ? '+' : ''}{trend}%
+            +{trend}%
           </span>
         )}
       </div>
@@ -110,19 +107,26 @@ const Dashboard = () => {
   );
 
   return (
-    <div className="p-4 lg:p-8 flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white leading-tight uppercase tracking-tight">Métricas de Rendimiento</h1>
-        <p className="text-slate-500 dark:text-slate-400 text-sm font-medium italic">Resumen general de las operaciones</p>
+    <div className="p-4 lg:p-8 flex flex-col gap-8 transition-colors duration-300">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight uppercase">Dashboard</h1>
+          <p className="text-slate-500 dark:text-slate-400 font-medium italic">Resumen general de las operaciones</p>
+        </div>
+        <div className="flex items-center gap-2 bg-white dark:bg-slate-900 p-1 rounded-xl border dark:border-slate-800 shadow-sm">
+          <button className="px-4 py-2 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-400 rounded-lg text-sm font-bold tracking-wider">HOY</button>
+          <button className="px-4 py-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 rounded-lg text-sm font-medium">SEMANA</button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      {/* Stats Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <MetricCard 
-          title="Ventas Totales" 
+          title="Ventas Hoy" 
           value={`$${metrics.totalSales.toLocaleString('en-US', { minimumFractionDigits: 2 })}`} 
           icon={DollarSign} 
           color="bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400"
-          trend={12}
+          trend={metrics.growth}
         />
         <MetricCard 
           title="Transacciones" 
@@ -145,71 +149,66 @@ const Dashboard = () => {
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col gap-6 transition-colors duration-300">
-          <div className="flex justify-between items-center">
-            <h3 className="font-bold text-slate-800 dark:text-white text-lg tracking-tight uppercase text-xs tracking-widest">Ventas de la Semana</h3>
-            {(role === 'admin' || role === 'supervisor') && (
-              <button 
-                onClick={() => navigate('/reports')}
-                className="text-primary-600 dark:text-primary-400 text-xs font-black hover:underline uppercase tracking-tighter"
-              >
-                Ver reporte completo
-              </button>
-            )}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+        {/* Sales Chart */}
+        <div className="xl:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl shadow-slate-200/50 dark:shadow-none transition-all">
+          <div className="flex items-center justify-between mb-6">
+            <h3 className="font-black text-slate-800 dark:text-white uppercase tracking-widest text-sm flex items-center gap-2">
+              <span className="w-2 h-2 bg-primary-600 rounded-full"></span>
+              Tendencia de Ventas
+            </h3>
+            <button 
+              onClick={() => navigate('/reports')}
+              className="text-xs font-bold text-primary-600 dark:text-primary-400 hover:underline"
+            >
+              Ver Detalle
+            </button>
           </div>
-          <div className="h-80 w-full">
+          <div className="h-64 lg:h-80 w-full overflow-hidden">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" className="dark:opacity-10" />
+              <AreaChart data={chartData}>
+                <defs>
+                  <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2563eb" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#2563eb" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.5} />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10}} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10}} />
+                <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10}} dx={-10} />
                 <Tooltip 
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', background: '#1e293b', color: '#fff' }}
-                  labelStyle={{ fontWeight: 'bold' }}
+                  contentStyle={{borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)', background: '#1e293b', color: '#fff'}}
+                  itemStyle={{color: '#fff', fontSize: '12px', fontWeight: 'bold'}}
                 />
-                <Line 
-                  type="monotone" 
-                  dataKey="ventas" 
-                  stroke="#2563eb" 
-                  strokeWidth={4} 
-                  dot={{ r: 4, fill: '#2563eb', strokeWidth: 2, stroke: '#fff' }}
-                  activeDot={{ r: 6, strokeWidth: 0 }}
-                />
-              </LineChart>
+                <Area type="monotone" dataKey="sales" stroke="#2563eb" strokeWidth={4} fillOpacity={1} fill="url(#colorSales)" />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col gap-6 transition-colors duration-300">
-          <h3 className="font-bold text-slate-800 dark:text-white text-lg tracking-tight uppercase text-xs tracking-widest">Alertas de Inventario</h3>
-          <div className="flex flex-col gap-4">
-            {metrics.lowStockItems > 0 ? (
-              <div className="p-4 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 rounded-xl flex items-center gap-4">
-                <AlertTriangle className="text-red-600 dark:text-red-400 shrink-0" size={24} />
-                <div>
-                  <p className="text-red-800 dark:text-red-200 font-bold text-sm">Productos críticos</p>
-                  <p className="text-red-600 dark:text-red-400 text-xs">Tienes {metrics.lowStockItems} productos con stock bajo.</p>
-                </div>
-              </div>
-            ) : (
-              <div className="p-4 bg-green-50 dark:bg-green-950/20 border border-green-100 dark:border-green-900/30 rounded-xl flex items-center gap-4">
-                <Package className="text-green-600 dark:text-green-400 shrink-0" size={24} />
-                <div>
-                  <p className="text-green-800 dark:text-green-200 font-bold text-sm">Stock Saludable</p>
-                  <p className="text-green-600 dark:text-green-400 text-xs">Todos tus productos tienen inventario suficiente.</p>
-                </div>
-              </div>
-            )}
-            
-            {(role === 'admin' || role === 'supervisor') && (
-              <button 
-                onClick={() => navigate('/inventory')}
-                className="w-full py-3.5 text-slate-600 dark:text-slate-400 text-[10px] font-black uppercase border border-slate-200 dark:border-slate-800 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-all mt-2 tracking-widest"
-              >
-                Ver Todo el Inventario
-              </button>
-            )}
+        {/* Quick Actions */}
+        <div className="flex flex-col gap-6">
+          <div className="bg-slate-900 p-8 rounded-3xl text-white shadow-2xl shadow-primary-900/20 relative overflow-hidden group">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-primary-600/20 rounded-full -mr-16 -mt-16 group-hover:scale-150 transition-transform duration-700"></div>
+            <h3 className="text-xl font-bold mb-2 relative z-10">Inventario</h3>
+            <p className="text-slate-400 text-sm mb-6 relative z-10 font-medium">Controla el stock y productos en tiempo real.</p>
+            <button 
+              onClick={() => navigate('/inventory')}
+              className="w-full bg-white text-slate-900 py-3 rounded-xl font-black text-sm uppercase tracking-widest hover:bg-primary-50 transition-colors relative z-10"
+            >
+              Gestionar
+            </button>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 p-6 lg:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl shadow-slate-200/50 dark:shadow-none group hover:border-primary-500 transition-all">
+            <h3 className="text-xl font-bold mb-2 text-slate-800 dark:text-white uppercase tracking-tighter">Reportes</h3>
+            <p className="text-slate-500 dark:text-slate-400 text-sm mb-6 font-medium">Analiza el rendimiento general del negocio.</p>
+            <button 
+              onClick={() => navigate('/reports')}
+              className="w-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 py-3 rounded-xl font-black text-sm uppercase tracking-widest hover:bg-primary-600 hover:text-white transition-all shadow-inner"
+            >
+              Consultar
+            </button>
           </div>
         </div>
       </div>

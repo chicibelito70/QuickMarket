@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield } from 'lucide-react';
+import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield, Menu, X } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
 import Billing from './pages/Billing';
@@ -24,26 +24,11 @@ const SidebarItem = ({ icon: Icon, label, href, onClick }: any) => {
       : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
   }`;
 
-  if (onClick) {
-    return (
-      <button
-        onClick={onClick}
-        className={`w-full text-left ${commonClasses}`}
-      >
-        <Icon size={20} />
-        <span className="font-medium">{label}</span>
-      </button>
-    );
-  }
-
   return (
     <Link
       to={href}
-      className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-        active 
-          ? 'bg-primary-600 text-white shadow-lg shadow-primary-200 dark:shadow-primary-900/20' 
-          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-      }`}
+      onClick={onClick}
+      className={commonClasses}
     >
       <Icon size={20} />
       <span className="font-medium">{label}</span>
@@ -54,9 +39,12 @@ const SidebarItem = ({ icon: Icon, label, href, onClick }: any) => {
 const AppLayout = ({ children }: { children: React.ReactNode }) => {
   const { signOut, user, profile } = useAuthStore();
   const { theme, toggleTheme } = useThemeStore();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   
   const role = profile?.role || 'cashier';
   const isActive = profile?.is_active !== false;
+
+  const toggleMobileMenu = () => setIsMobileMenuOpen(!isMobileMenuOpen);
 
   // Redirigir si la cuenta está bloqueada
   if (!isActive && user) {
@@ -76,8 +64,70 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <div className="flex h-screen bg-slate-50 dark:bg-slate-950 overflow-hidden font-sans transition-colors duration-300">
-      {/* Sidebar */}
-      <aside className="w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col p-4 relative shadow-sm z-10 transition-colors duration-300">
+      {/* Mobile Menu Overlay */}
+      {isMobileMenuOpen && (
+        <div 
+          className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden backdrop-blur-sm"
+          onClick={toggleMobileMenu}
+        />
+      )}
+
+      {/* Mobile Drawer */}
+      <aside 
+        className={`fixed top-0 left-0 bottom-0 w-72 bg-white dark:bg-slate-900 z-50 transform transition-transform duration-300 lg:hidden ${
+          isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        } p-6 shadow-2xl border-r dark:border-slate-800`}
+      >
+        <div className="flex items-center justify-between mb-8">
+          <div className="flex items-center gap-3">
+            <div className="bg-primary-600 p-2 rounded-lg text-white">
+              <ShoppingCart size={20} />
+            </div>
+            <span className="text-xl font-black dark:text-white">QuickMarket</span>
+          </div>
+          <button onClick={toggleMobileMenu} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">
+            <X size={24} className="text-slate-400" />
+          </button>
+        </div>
+
+        <nav className="flex flex-col gap-2">
+          <SidebarItem icon={LayoutDashboard} label="Dashboard" href="/" onClick={toggleMobileMenu} />
+          <SidebarItem icon={ShoppingCart} label="Facturación" href="/billing" onClick={toggleMobileMenu} />
+          {(role === 'admin' || role === 'supervisor') && (
+            <SidebarItem icon={Package} label="Inventario" href="/inventory" onClick={toggleMobileMenu} />
+          )}
+          {role === 'admin' && (
+            <SidebarItem icon={Users} label="Empleados" href="/employees" onClick={toggleMobileMenu} />
+          )}
+          {(role === 'admin' || role === 'supervisor') && (
+            <SidebarItem icon={FileText} label="Reportes" href="/reports" onClick={toggleMobileMenu} />
+          )}
+        </nav>
+
+        <div className="absolute bottom-6 left-6 right-6 space-y-4">
+          <button 
+            onClick={toggleTheme}
+            className="flex items-center justify-between w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition-all"
+          >
+            <div className="flex items-center gap-3">
+              {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+              <span className="text-sm font-bold uppercase tracking-wider">Tema</span>
+            </div>
+            <div className={`w-3 h-3 rounded-full ${theme === 'light' ? 'bg-slate-300' : 'bg-primary-500'}`} />
+          </button>
+          
+          <button 
+            onClick={() => signOut()}
+            className="flex items-center gap-3 px-4 py-3 w-full text-slate-600 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 rounded-lg transition-all font-medium"
+          >
+            <LogOut size={20} />
+            <span>Cerrar Sesión</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Sidebar - Desktop */}
+      <aside className="w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col p-4 relative shadow-sm z-10 transition-colors duration-300 hidden lg:flex">
         <div className="flex items-center gap-3 px-2 py-4 mb-6">
           <div className="bg-primary-600 p-2 rounded-lg text-white">
             <ShoppingCart size={24} />
@@ -128,14 +178,22 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
       {/* Main Content */}
       <main className="flex-1 pb-12 overflow-y-auto">
-        <header className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-8 sticky top-0 z-10 transition-colors duration-300">
-          <h2 className="text-lg font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-widest text-xs">Sistema QuickMarket</h2>
+        <header className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-4 lg:px-8 sticky top-0 z-10 transition-colors duration-300">
           <div className="flex items-center gap-3">
-            <div className="text-right hidden sm:block">
+            <button 
+              onClick={toggleMobileMenu}
+              className="lg:hidden p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
+            >
+              <Menu size={24} className="text-slate-600 dark:text-slate-400" />
+            </button>
+            <h2 className="text-lg font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-widest text-[10px] lg:text-xs">Sistema QuickMarket</h2>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="text-right hidden xs:block">
               <p className="text-sm font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">{profile?.full_name || 'Cargando...'}</p>
               <p className="text-[10px] text-primary-600 dark:text-primary-400 font-bold uppercase tracking-wider">{role}</p>
             </div>
-            <div className="w-10 h-10 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-primary-700 dark:text-primary-400 font-black shadow-inner">
+            <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-primary-700 dark:text-primary-400 font-black shadow-inner">
               {profile?.full_name?.charAt(0).toUpperCase() || 'U'}
             </div>
           </div>
