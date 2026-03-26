@@ -26,8 +26,8 @@ export const generateInvoicePDF = (cart: Product[], totals: { subtotal: number, 
   // Table
   const tableData = cart.map(item => [
     item.name,
-    item.quantity.toString(),
-    `$${(item.price * item.quantity).toFixed(2)}`
+    (item.quantity ?? 0).toString(),
+    `$${(item.price * (item.quantity ?? 0)).toFixed(2)}`
   ]);
 
   (doc as any).autoTable({
@@ -73,5 +73,13 @@ export const generateInvoicePDF = (cart: Product[], totals: { subtotal: number, 
   doc.setFont('helvetica', 'normal');
   doc.text('¡Gracias por su compra!', 40, totalsY + 28, { align: 'center' });
 
-  doc.save(`Factura_${saleId.slice(0, 8)}.pdf`);
+  // Build date-organized filename: Facturas/YYYY-MM-DD/Factura_XXXXXX.pdf
+  const now = new Date();
+  const dateFolder = now.toISOString().split('T')[0]; // e.g. "2026-03-26"
+  const fileName = `Factura_${saleId.slice(0, 8).toUpperCase()}.pdf`;
+  const organizedPath = `Facturas/${dateFolder}/${fileName}`;
+
+  doc.save(organizedPath);
+
+  return { folder: `Facturas/${dateFolder}`, fileName };
 };

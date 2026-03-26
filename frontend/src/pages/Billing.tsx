@@ -24,6 +24,7 @@ const Billing = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [invoiceInfo, setInvoiceInfo] = useState<{ folder: string; fileName: string } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer'>('cash');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
@@ -116,15 +117,16 @@ const Billing = () => {
     
     if (result.success) {
       setSuccess(true);
-      // Generate and download PDF
-      generateInvoicePDF(
+      // Generate and download PDF organized by date folder
+      const info = generateInvoicePDF(
         currentCart, 
         { subtotal, tax, total }, 
         `INV-${Date.now().toString().slice(-6)}`,
         paymentMethod
       );
+      setInvoiceInfo(info);
       
-      setTimeout(() => setSuccess(false), 5000);
+      setTimeout(() => { setSuccess(false); setInvoiceInfo(null); }, 6000);
     } else {
       setError(result.error || 'Error al procesar la venta');
     }
@@ -336,12 +338,17 @@ const Billing = () => {
 
           {success && (
             <div className="p-4 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/30 rounded-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2">
-              <div className="w-8 h-8 rounded-full bg-green-500 flex items-center justify-center text-white">
+              <div className="w-8 h-8 rounded-full bg-green-500 flex items-center justify-center text-white shrink-0">
                 <Receipt size={16} />
               </div>
-              <div>
-                <p className="text-green-800 dark:text-green-200 font-bold text-sm">Venta Exitosa</p>
-                <p className="text-green-600 dark:text-green-400 text-xs">Ticket generado correctamente.</p>
+              <div className="min-w-0">
+                <p className="text-green-800 dark:text-green-200 font-bold text-sm">¡Venta Exitosa!</p>
+                <p className="text-green-600 dark:text-green-400 text-xs">Factura descargada correctamente.</p>
+                {invoiceInfo && (
+                  <p className="text-green-500 dark:text-green-500 text-[10px] font-mono mt-1 truncate">
+                    📁 {invoiceInfo.folder}/{invoiceInfo.fileName}
+                  </p>
+                )}
               </div>
             </div>
           )}
