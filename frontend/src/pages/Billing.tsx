@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Plus, Minus, Trash2, CreditCard, Banknote, QrCode, Receipt, ShoppingCart, Package, AlertTriangle, Loader2 } from 'lucide-react';
+import { Search, Plus, Minus, Trash2, CreditCard, Banknote, QrCode, Receipt, ShoppingCart, Package, AlertTriangle, Loader2, Camera } from 'lucide-react';
+import CameraScanner from '../components/CameraScanner';
 import { useBillingStore, Product } from '../store/useBillingStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { supabase } from '../lib/supabase';
@@ -28,7 +29,9 @@ const Billing = () => {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer'>('cash');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [showCamera, setShowCamera] = useState(false);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     barcodeInputRef.current?.focus();
@@ -64,6 +67,15 @@ const Billing = () => {
     setBarcode('');
     setShowResults(false);
     barcodeInputRef.current?.focus();
+  };
+
+  const handleCameraScan = (code: string) => {
+    setShowCamera(false);
+    setBarcode(code);
+    // Trigger search immediately after state update
+    setTimeout(() => {
+      formRef.current?.requestSubmit();
+    }, 50);
   };
 
   const handleBarcodeSubmit = async (e: React.FormEvent) => {
@@ -133,6 +145,7 @@ const Billing = () => {
   };
 
   return (
+    <>
     <div className="p-4 lg:p-8 flex flex-col lg:flex-row gap-8 lg:h-[calc(100vh-64px)] lg:overflow-hidden transition-colors duration-300">
       {/* Left side: Cart and Scanning */}
       <div className="flex-1 flex flex-col gap-6 lg:overflow-hidden">
@@ -141,7 +154,7 @@ const Billing = () => {
             <ShoppingCart className="text-primary-600" size={24} />
             Nueva Venta
           </h2>
-          <form onSubmit={handleBarcodeSubmit} className="relative group">
+          <form ref={formRef} onSubmit={handleBarcodeSubmit} className="relative group">
             <Search 
               className={`absolute left-4 top-1/2 -translate-y-1/2 transition-all duration-300 ${
                 barcode ? 'text-primary-500 scale-110' : 'text-slate-400'
@@ -192,10 +205,22 @@ const Billing = () => {
               </div>
             )}
           </form>
-          <button className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-6 py-3 rounded-lg font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center justify-center gap-2">
-            <Search size={20} />
-            <span className="whitespace-nowrap">Buscador</span>
-          </button>
+          <div className="flex gap-2">
+            <button className="flex-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-6 py-3 rounded-lg font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center justify-center gap-2">
+              <Search size={20} />
+              <span className="whitespace-nowrap">Buscador</span>
+            </button>
+            {/* Camera scan button — only on mobile/touch screens */}
+            <button
+              type="button"
+              onClick={() => setShowCamera(true)}
+              className="md:hidden flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 active:scale-95 text-white px-5 py-3 rounded-lg font-bold transition-all shadow-lg shadow-primary-200 dark:shadow-primary-900/30"
+              title="Escanear con cámara"
+            >
+              <Camera size={20} />
+              <span className="whitespace-nowrap text-sm">Cámara</span>
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -355,6 +380,15 @@ const Billing = () => {
         </div>
       </div>
     </div>
+
+    {/* Camera scanner modal — only opens on mobile */}
+    {showCamera && (
+      <CameraScanner
+        onScan={handleCameraScan}
+        onClose={() => setShowCamera(false)}
+      />
+    )}
+  </>
   );
 };
 
