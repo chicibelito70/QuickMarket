@@ -5,6 +5,7 @@ import { Session, User } from '@supabase/supabase-js';
 interface Profile {
   id: string;
   full_name: string;
+  username: string;
   role: 'admin' | 'supervisor' | 'cashier';
   is_active: boolean;
 }

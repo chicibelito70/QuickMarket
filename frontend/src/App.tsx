@@ -8,6 +8,7 @@ import Inventory from './pages/Inventory';
 import Employees from './pages/Employees';
 import Reports from './pages/Reports';
 import Login from './pages/Login';
+import ResetPassword from './pages/ResetPassword';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { useAuthStore } from './store/useAuthStore';
 import { useThemeStore } from './store/useThemeStore';
@@ -190,7 +191,12 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right hidden xs:block">
-              <p className="text-sm font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">{profile?.full_name || 'Cargando...'}</p>
+              <div className="flex flex-col items-end">
+                <p className="text-sm font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">{profile?.full_name || 'Cargando...'}</p>
+                {profile?.username && (
+                  <p className="text-[9px] text-slate-400 font-bold lowercase tracking-tighter mt-0.5">@{profile.username}</p>
+                )}
+              </div>
               <p className="text-[10px] text-primary-600 dark:text-primary-400 font-bold uppercase tracking-wider">{role}</p>
             </div>
             <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-primary-700 dark:text-primary-400 font-black shadow-inner">
@@ -236,6 +242,7 @@ function App() {
     <Router>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         
         <Route
           path="/*"
