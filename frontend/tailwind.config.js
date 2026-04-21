@@ -22,6 +22,15 @@ export default {
           950: '#082f49',
         },
       },
+      keyframes: {
+        'scan-line': {
+          '0%, 100%': { transform: 'translateY(-40px)', opacity: '0.5' },
+          '50%': { transform: 'translateY(40px)', opacity: '1' },
+        },
+      },
+      animation: {
+        'scan-line': 'scan-line 1.8s ease-in-out infinite',
+      },
     },
   },
   plugins: [],
