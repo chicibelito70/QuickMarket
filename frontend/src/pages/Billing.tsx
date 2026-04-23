@@ -25,8 +25,12 @@ const Billing = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [invoiceInfo, setInvoiceInfo] = useState<{ folder: string; fileName: string } | null>(null);
+  const [invoiceInfo, setInvoiceInfo] = useState<{ fileName: string } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer'>('cash');
+  const [invoiceType, setInvoiceType] = useState<'consumidor' | 'fiscal' | 'normal'>('normal');
+  const [cashReceived, setCashReceived] = useState<string>('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerRNC, setCustomerRNC] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
@@ -117,6 +121,11 @@ const Billing = () => {
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     
+    if (invoiceType === 'fiscal' && (!customerRNC.trim() || !customerName.trim())) {
+      setError('Para Crédito Fiscal es obligatorio ingresar el RNC y el Nombre del Cliente.');
+      return;
+    }
+
     setError(null);
     
     // Capture totals before cart is potentially cleared on success
@@ -125,18 +134,51 @@ const Billing = () => {
     const tax = getTax();
     const total = getTotal();
 
-    const result = await completeSale(paymentMethod);
+    // Generate unique sequence (Mocking NCF sequence logic)
+    const ncfSuffix = Math.floor(Math.random() * 1000000).toString().padStart(7, '0');
+    let mockNcf = '';
+    
+    if (invoiceType === 'fiscal') mockNcf = `B0100${ncfSuffix}`;
+    else if (invoiceType === 'consumidor') mockNcf = `B0200${ncfSuffix}`;
+    else mockNcf = `T-${ncfSuffix}`; // Normal ticket
+
+    const result = await completeSale(
+      paymentMethod, 
+      mockNcf, 
+      invoiceType, 
+      customerName || undefined, 
+      customerRNC || undefined
+    );
     
     if (result.success) {
       setSuccess(true);
+      const amountRec = paymentMethod === 'cash' ? parseFloat(cashReceived) || total : total;
+      const change = paymentMethod === 'cash' ? (parseFloat(cashReceived) || total) - total : 0;
+
       // Generate and download PDF organized by date folder
       const info = generateInvoicePDF(
         currentCart, 
         { subtotal, tax, total }, 
         `INV-${Date.now().toString().slice(-6)}`,
-        paymentMethod
+        paymentMethod,
+        invoiceType,
+        mockNcf,
+        amountRec,
+        change,
+        { name: customerName, rnc: customerRNC }
       );
       setInvoiceInfo(info);
+      
+      // Reset UI state for next sale
+      setBarcode('');
+      setCashReceived('');
+      setPaymentMethod('cash');
+      setInvoiceType('normal');
+      setCustomerName('');
+      setCustomerRNC('');
+      setSearchResults([]);
+      setShowResults(false);
+      barcodeInputRef.current?.focus();
       
       setTimeout(() => { setSuccess(false); setInvoiceInfo(null); }, 6000);
     } else {
@@ -294,7 +336,7 @@ const Billing = () => {
 
       {/* Right Column: Checkout Summary */}
       <div className="w-full xl:w-96 flex flex-col gap-6">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24 max-h-[calc(100vh-120px)] overflow-y-auto custom-scrollbar">
           <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 border-b dark:border-slate-800 pb-4">
             <Receipt className="text-primary-600" size={20} />
             Finalizar Venta
@@ -306,7 +348,7 @@ const Billing = () => {
               <span className="font-medium dark:text-slate-200">${getSubtotal().toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-              <span>Impuestos (15%)</span>
+              <span>ITBIS (18%)</span>
               <span className="font-medium dark:text-slate-200">${getTax().toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-xl font-black text-slate-900 dark:text-white pt-2 border-t dark:border-slate-800">
@@ -314,6 +356,72 @@ const Billing = () => {
               <span className="text-primary-600 dark:text-primary-400 tracking-tighter">${getTotal().toFixed(2)}</span>
             </div>
           </div>
+
+          <div className="space-y-3">
+            <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Tipo de Comprobante</p>
+            <div className="grid grid-cols-3 gap-2">
+              <button 
+                onClick={() => setInvoiceType('normal')}
+                className={`py-2 rounded-lg font-bold text-[10px] transition-all ${
+                  invoiceType === 'normal' 
+                    ? 'bg-slate-800 text-white dark:bg-primary-500 shadow-md' 
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                Ticket Normal
+              </button>
+              <button 
+                onClick={() => setInvoiceType('consumidor')}
+                className={`py-2 rounded-lg font-bold text-[10px] transition-all ${
+                  invoiceType === 'consumidor' 
+                    ? 'bg-slate-800 text-white dark:bg-primary-500 shadow-md' 
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                Consumidor Final
+              </button>
+              <button 
+                onClick={() => setInvoiceType('fiscal')}
+                className={`py-2 rounded-lg font-bold text-[10px] transition-all ${
+                  invoiceType === 'fiscal' 
+                    ? 'bg-slate-800 text-white dark:bg-primary-500 shadow-md' 
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                Crédito Fiscal
+              </button>
+            </div>
+          </div>
+
+          {(invoiceType === 'fiscal' || invoiceType === 'consumidor') && (
+            <div className="space-y-3 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 animate-in slide-in-from-right-2 duration-300">
+              <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                Datos del Cliente
+                {invoiceType === 'fiscal' && <span className="text-red-500">* Obligatorio</span>}
+              </p>
+              
+              <div className="space-y-2">
+                <input 
+                  type="text"
+                  placeholder="Nombre / Razón Social"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-primary-500 dark:text-white"
+                />
+                
+                {invoiceType === 'fiscal' && (
+                  <input 
+                    type="text"
+                    placeholder="RNC / Cédula"
+                    value={customerRNC}
+                    onChange={(e) => setCustomerRNC(e.target.value)}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-primary-500 dark:text-white"
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-3">
             <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Método de Pago</p>
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
@@ -353,6 +461,30 @@ const Billing = () => {
             </div>
           </div>
 
+          {paymentMethod === 'cash' && (
+            <div className="space-y-3 animate-in slide-in-from-top-2 duration-300">
+              <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Efectivo Recibido</p>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">$</span>
+                <input 
+                  type="number"
+                  placeholder="0.00"
+                  value={cashReceived}
+                  onChange={(e) => setCashReceived(e.target.value)}
+                  className="w-full pl-8 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-primary-500 font-bold text-slate-800 dark:text-white"
+                />
+              </div>
+              {parseFloat(cashReceived) > getTotal() && (
+                <div className="flex justify-between items-center px-4 py-2 bg-primary-50 dark:bg-primary-900/20 rounded-lg border border-primary-100 dark:border-primary-900/30">
+                  <span className="text-xs font-bold text-primary-700 dark:text-primary-400 uppercase">Cambio:</span>
+                  <span className="text-lg font-black text-primary-600 dark:text-primary-400">
+                    ${(parseFloat(cashReceived) - getTotal()).toFixed(2)}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           <button 
             disabled={cart.length === 0 || isProcessing}
             onClick={handleCheckout}
@@ -368,12 +500,7 @@ const Billing = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-green-800 dark:text-green-200 font-bold text-sm">¡Venta Exitosa!</p>
-                <p className="text-green-600 dark:text-green-400 text-xs">Factura descargada correctamente.</p>
-                {invoiceInfo && (
-                  <p className="text-green-500 dark:text-green-500 text-[10px] font-mono mt-1 truncate">
-                    📁 {invoiceInfo.folder}/{invoiceInfo.fileName}
-                  </p>
-                )}
+                <p className="text-green-600 dark:text-green-400 text-xs">La factura se ha generado correctamente.</p>
               </div>
             </div>
           )}

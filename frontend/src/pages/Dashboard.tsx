@@ -16,7 +16,7 @@ const Dashboard = () => {
     totalSales: 0,
     totalOrders: 0,
     lowStockItems: 0,
-    growth: 12.5
+    growth: 0
   });
   const [chartData, setChartData] = useState<any[]>([]);
 
@@ -44,28 +44,63 @@ const Dashboard = () => {
       
       const lowStockCount = productsData.filter(p => p.stock <= (p.min_stock || 10)).length;
 
-      const last7Days = Array.from({ length: 7 }, (_, i) => {
-        const date = new Date();
-        date.setDate(date.getDate() - (6 - i));
-        return date.toISOString().split('T')[0];
-      });
+      // Helper to get ISO date string in a specific timezone (America/Santo_Domingo)
+      const getTZDate = (offset = 0) => {
+        const d = new Date();
+        d.setDate(d.getDate() - offset);
+        return new Intl.DateTimeFormat('en-CA', { 
+          timeZone: 'America/Santo_Domingo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).format(d);
+      };
+
+      const today = getTZDate(0);
+      const yesterdayStr = getTZDate(1);
+
+      const salesToday = salesData
+        .filter(s => {
+          const sDate = new Date(s.created_at).toLocaleString('en-CA', { timeZone: 'America/Santo_Domingo' }).split(',')[0];
+          return sDate === today;
+        })
+        .reduce((acc, curr) => acc + curr.total_amount, 0);
+
+      const salesYesterday = salesData
+        .filter(s => {
+          const sDate = new Date(s.created_at).toLocaleString('en-CA', { timeZone: 'America/Santo_Domingo' }).split(',')[0];
+          return sDate === yesterdayStr;
+        })
+        .reduce((acc, curr) => acc + curr.total_amount, 0);
+
+      const last7Days = Array.from({ length: 7 }, (_, i) => getTZDate(6 - i));
 
       const processedChartData = last7Days.map(date => {
         const dayTotal = salesData
-          .filter(s => s.created_at.startsWith(date))
+          .filter(s => {
+            const sDate = new Date(s.created_at).toLocaleString('en-CA', { timeZone: 'America/Santo_Domingo' }).split(',')[0];
+            return sDate === date;
+          })
           .reduce((acc, curr) => acc + curr.total_amount, 0);
         
         return {
-          name: new Date(date).toLocaleDateString('es-ES', { weekday: 'short' }),
+          name: new Date(date + 'T12:00:00').toLocaleDateString('es-DO', { weekday: 'short', timeZone: 'America/Santo_Domingo' }),
           sales: dayTotal
         };
       });
+
+      let growthVal = 0;
+      if (salesYesterday > 0) {
+        growthVal = ((salesToday - salesYesterday) / salesYesterday) * 100;
+      } else if (salesToday > 0) {
+        growthVal = 100; // 100% growth if we had nothing yesterday
+      }
 
       setMetrics({
         totalSales: totalValue,
         totalOrders: ordersCount,
         lowStockItems: lowStockCount,
-        growth: 12.5
+        growth: parseFloat(growthVal.toFixed(1))
       });
       setChartData(processedChartData);
 
@@ -93,9 +128,9 @@ const Dashboard = () => {
         <div className={`p-3 rounded-xl ${color}`}>
           <Icon size={24} />
         </div>
-        {trend && (
-          <span className={`text-xs font-bold px-2 py-1 rounded-full ${trend > 0 ? 'bg-green-100 text-green-700 dark:bg-green-950/30' : 'bg-red-100 text-red-700'}`}>
-            +{trend}%
+        {trend !== undefined && trend !== 0 && (
+          <span className={`text-xs font-bold px-2 py-1 rounded-full ${trend > 0 ? 'bg-green-100 text-green-700 dark:bg-green-950/30' : 'bg-red-100 text-red-700 dark:bg-red-950/30'}`}>
+            {trend > 0 ? '+' : ''}{trend}%
           </span>
         )}
       </div>
@@ -133,7 +168,6 @@ const Dashboard = () => {
           value={metrics.totalOrders} 
           icon={ShoppingCart} 
           color="bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400"
-          trend={5}
         />
         <MetricCard 
           title="Stock Bajo" 

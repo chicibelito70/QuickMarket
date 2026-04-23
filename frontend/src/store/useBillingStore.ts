@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import axios from 'axios';
 import { supabase } from '../lib/supabase';
+import { useAuthStore } from './useAuthStore';
 
 const API_URL = 'http://localhost:3000';
 
@@ -24,7 +25,7 @@ interface BillingState {
   getSubtotal: () => number;
   getTax: () => number;
   getTotal: () => number;
-  completeSale: (paymentMethod: string) => Promise<{ success: boolean; error?: string }>;
+  completeSale: (paymentMethod: string, ncf?: string, invoiceType?: string, customerName?: string, customerRnc?: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 export const useBillingStore = create<BillingState>((set, get) => ({
@@ -83,18 +84,20 @@ export const useBillingStore = create<BillingState>((set, get) => ({
 
   getSubtotal: () => get().cart.reduce((acc, item) => acc + (item.price * (item.quantity || 0)), 0),
   
-  getTax: () => 0, // No cobrar impuestos por ahora
-  getTotal: () => get().getSubtotal(),
+  getTax: () => get().getSubtotal() * 0.18,
+  getTotal: () => get().getSubtotal() + get().getTax(),
 
-  completeSale: async (paymentMethod: string) => {
+  completeSale: async (paymentMethod: string, ncf?: string, invoiceType?: string, customerName?: string, customerRnc?: string) => {
     const { cart, getTotal, getTax, getSubtotal, clearCart } = get();
+    const { session } = useAuthStore.getState();
+    
     set({ isProcessing: true });
     
     try {
       const apiUrl = `http://${window.location.hostname}:3000/api/sales`;
       await axios.post(apiUrl, {
-        cart: cart.map(item => ({
-          id: item.id,
+        items: cart.map(item => ({
+          product_id: item.id,
           name: item.name,
           price: item.price,
           quantity: item.quantity
@@ -102,8 +105,15 @@ export const useBillingStore = create<BillingState>((set, get) => ({
         subtotal: getSubtotal(),
         tax: getTax(),
         total: getTotal(),
-        paymentMethod: paymentMethod,
-        userId: '00000000-0000-0000-0000-000000000000' // Mock user ID for V2 proto
+        payment_method: paymentMethod,
+        ncf,
+        invoice_type: invoiceType,
+        customer_name: customerName,
+        customer_rnc: customerRnc
+      }, {
+        headers: {
+          Authorization: `Bearer ${session?.access_token}`
+        }
       });
 
       clearCart();
@@ -112,10 +122,11 @@ export const useBillingStore = create<BillingState>((set, get) => ({
       console.error('Error completing sale:', error);
       return { 
         success: false, 
-        error: error.response?.data?.message || 'Error de conexión con el servidor'
+        error: error.response?.data?.message || error.response?.data?.error || 'Error de conexión con el servidor'
       };
     } finally {
       set({ isProcessing: false });
     }
   }
+
 }));
