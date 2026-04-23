@@ -1,12 +1,14 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield, Menu, X } from 'lucide-react';
+import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield, Menu, X, Banknote, Truck } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
 import Billing from './pages/Billing';
 import Inventory from './pages/Inventory';
 import Employees from './pages/Employees';
 import Reports from './pages/Reports';
+import Cash from './pages/Cash';
+import Purchases from './pages/Purchases';
 import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -94,8 +96,12 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
         <nav className="flex flex-col gap-2">
           <SidebarItem icon={LayoutDashboard} label="Dashboard" href="/" onClick={toggleMobileMenu} />
           <SidebarItem icon={ShoppingCart} label="Facturación" href="/billing" onClick={toggleMobileMenu} />
+          <SidebarItem icon={Banknote} label="Caja" href="/cash" onClick={toggleMobileMenu} />
           {(role === 'admin' || role === 'supervisor') && (
-            <SidebarItem icon={Package} label="Inventario" href="/inventory" onClick={toggleMobileMenu} />
+            <>
+              <SidebarItem icon={Package} label="Inventario" href="/inventory" onClick={toggleMobileMenu} />
+              <SidebarItem icon={Truck} label="Compras" href="/purchases" onClick={toggleMobileMenu} />
+            </>
           )}
           {role === 'admin' && (
             <SidebarItem icon={Users} label="Empleados" href="/employees" onClick={toggleMobileMenu} />
@@ -139,9 +145,13 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
         <nav className="flex flex-col gap-1">
           <SidebarItem icon={LayoutDashboard} label="Dashboard" href="/" />
           <SidebarItem icon={ShoppingCart} label="Facturación" href="/billing" />
+          <SidebarItem icon={Banknote} label="Caja" href="/cash" />
           
           {(role === 'admin' || role === 'supervisor') && (
-            <SidebarItem icon={Package} label="Inventario" href="/inventory" />
+            <>
+              <SidebarItem icon={Package} label="Inventario" href="/inventory" />
+              <SidebarItem icon={Truck} label="Compras" href="/purchases" />
+            </>
           )}
 
           {role === 'admin' && (
@@ -189,7 +199,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
             </button>
             <h2 className="text-lg font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-widest text-[10px] lg:text-xs">Sistema QuickMarket</h2>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <div className="text-right hidden xs:block">
               <div className="flex flex-col items-end">
                 <p className="text-sm font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">{profile?.full_name || 'Cargando...'}</p>
@@ -199,8 +209,46 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
               </div>
               <p className="text-[10px] text-primary-600 dark:text-primary-400 font-bold uppercase tracking-wider">{role}</p>
             </div>
-            <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-primary-700 dark:text-primary-400 font-black shadow-inner">
-              {profile?.full_name?.charAt(0).toUpperCase() || 'U'}
+            
+            {/* User Icon & Hover Card */}
+            <div className="relative group">
+              <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-primary-700 dark:text-primary-400 font-black shadow-inner cursor-pointer hover:ring-2 hover:ring-primary-500 transition-all duration-300">
+                {profile?.full_name?.charAt(0).toUpperCase() || 'U'}
+              </div>
+
+              {/* Hover Card Body */}
+              <div className="absolute top-full right-0 mt-3 w-64 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 invisible group-hover:visible opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 z-[100]">
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div className="w-12 h-12 rounded-xl bg-primary-600 flex items-center justify-center text-white font-black text-xl">
+                      {profile?.full_name?.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-black text-slate-800 dark:text-white truncate">{profile?.full_name}</p>
+                      <p className="text-[10px] text-primary-600 dark:text-primary-400 font-bold uppercase tracking-widest">{role}</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex flex-col">
+                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">Correo Electrónico</span>
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">{user?.email}</span>
+                    </div>
+
+                    {profile?.username && (
+                      <div className="flex flex-col">
+                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">ID de Usuario</span>
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-200">@{profile.username}</span>
+                      </div>
+                    )}
+
+                    <div className="pt-2 flex items-center gap-2">
+                       <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                       <span className="text-[10px] font-bold text-slate-500 uppercase">Cuenta Activa</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </header>
@@ -256,9 +304,19 @@ function App() {
                       <Billing />
                     </ProtectedRoute>
                   } />
+                  <Route path="/cash" element={
+                    <ProtectedRoute allowedRoles={['admin', 'supervisor', 'cashier']}>
+                      <Cash />
+                    </ProtectedRoute>
+                  } />
                   <Route path="/inventory" element={
                     <ProtectedRoute allowedRoles={['admin', 'supervisor']}>
                       <Inventory />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/purchases" element={
+                    <ProtectedRoute allowedRoles={['admin', 'supervisor']}>
+                      <Purchases />
                     </ProtectedRoute>
                   } />
                   <Route path="/employees" element={

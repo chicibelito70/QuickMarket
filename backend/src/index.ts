@@ -7,6 +7,8 @@ import { supabase } from './lib/supabase';
 
 import salesRoutes from './routes/salesRoutes';
 import employeesRoutes from './routes/employeesRoutes';
+import cashRoutes from './routes/cashRoutes';
+import purchasesRoutes from './routes/purchasesRoutes';
 
 dotenv.config();
 
@@ -21,6 +23,8 @@ app.use(express.json());
 // Routes
 app.use('/api/sales', salesRoutes);
 app.use('/api/employees', employeesRoutes);
+app.use('/api/cash', cashRoutes);
+app.use('/api/purchases', purchasesRoutes);
 
 app.get('/', (req, res) => {
   res.send('QuickMarket API is running. Health check at /health');

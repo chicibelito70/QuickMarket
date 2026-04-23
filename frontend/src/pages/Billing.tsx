@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Plus, Minus, Trash2, CreditCard, Banknote, QrCode, Receipt, ShoppingCart, Package, AlertTriangle, Loader2, Camera } from 'lucide-react';
+import { Search, Plus, Minus, Trash2, CreditCard, Banknote, QrCode, Receipt, ShoppingCart, Package, AlertTriangle, Loader2, Camera, Settings, DollarSign, X } from 'lucide-react';
 import CameraScanner from '../components/CameraScanner';
 import { useBillingStore, Product } from '../store/useBillingStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -25,8 +25,67 @@ const Billing = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [invoiceInfo, setInvoiceInfo] = useState<{ folder: string; fileName: string } | null>(null);
+  const [invoiceInfo, setInvoiceInfo] = useState<{ fileName: string } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer'>('cash');
+  const [invoiceType, setInvoiceType] = useState<'consumidor' | 'fiscal' | 'normal'>('normal');
+  const [cashReceived, setCashReceived] = useState<string>('');
+  const [cashStatus, setCashStatus] = useState<any>({
+    opening_balance: 0,
+    petty_cash: 0,
+    total_cash_sales: 0,
+    expected_cash_total: 0
+  });
+  const [showCashControl, setShowCashControl] = useState(false);
+  const [cashForm, setCashForm] = useState({ opening_balance: '0', petty_cash: '0' });
+
+  useEffect(() => {
+    fetchCashStatus();
+  }, []);
+
+  const fetchCashStatus = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const apiUrl = import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3000`;
+      
+      const response = await fetch(`${apiUrl}/api/cash/status`, {
+        headers: {
+          'Authorization': `Bearer ${session?.access_token}`
+        }
+      });
+      
+      if (!response.ok) throw new Error('API Error');
+      
+      const data = await response.json();
+      setCashStatus(data);
+      setCashForm({ 
+        opening_balance: data.opening_balance.toString(), 
+        petty_cash: data.petty_cash.toString() 
+      });
+    } catch (error) {
+      console.error('Error fetching cash status - using defaults:', error);
+    }
+  };
+
+  const handleUpdateCash = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/cash/update`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token}`
+        },
+        body: JSON.stringify(cashForm)
+      });
+      setShowCashControl(false);
+      fetchCashStatus();
+    } catch (error) {
+      console.error('Error updating cash:', error);
+    }
+  };
+  const [customerName, setCustomerName] = useState('');
+  const [customerRNC, setCustomerRNC] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
@@ -117,6 +176,11 @@ const Billing = () => {
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     
+    if (invoiceType === 'fiscal' && (!customerRNC.trim() || !customerName.trim())) {
+      setError('Para Crédito Fiscal es obligatorio ingresar el RNC y el Nombre del Cliente.');
+      return;
+    }
+
     setError(null);
     
     // Capture totals before cart is potentially cleared on success
@@ -125,18 +189,52 @@ const Billing = () => {
     const tax = getTax();
     const total = getTotal();
 
-    const result = await completeSale(paymentMethod);
+    // Generate unique sequence (Mocking NCF sequence logic)
+    const ncfSuffix = Math.floor(Math.random() * 1000000).toString().padStart(7, '0');
+    let mockNcf = '';
+    
+    if (invoiceType === 'fiscal') mockNcf = `B0100${ncfSuffix}`;
+    else if (invoiceType === 'consumidor') mockNcf = `B0200${ncfSuffix}`;
+    else mockNcf = `T-${ncfSuffix}`; // Normal ticket
+
+    const result = await completeSale(
+      paymentMethod, 
+      mockNcf, 
+      invoiceType, 
+      customerName || undefined, 
+      customerRNC || undefined
+    );
     
     if (result.success) {
       setSuccess(true);
+      fetchCashStatus(); // Refresh cash summary immediately
+      const amountRec = paymentMethod === 'cash' ? parseFloat(cashReceived) || total : total;
+      const change = paymentMethod === 'cash' ? (parseFloat(cashReceived) || total) - total : 0;
+
       // Generate and download PDF organized by date folder
       const info = generateInvoicePDF(
         currentCart, 
         { subtotal, tax, total }, 
         `INV-${Date.now().toString().slice(-6)}`,
-        paymentMethod
+        paymentMethod,
+        invoiceType,
+        mockNcf,
+        amountRec,
+        change,
+        { name: customerName, rnc: customerRNC }
       );
       setInvoiceInfo(info);
+      
+      // Reset UI state for next sale
+      setBarcode('');
+      setCashReceived('');
+      setPaymentMethod('cash');
+      setInvoiceType('normal');
+      setCustomerName('');
+      setCustomerRNC('');
+      setSearchResults([]);
+      setShowResults(false);
+      barcodeInputRef.current?.focus();
       
       setTimeout(() => { setSuccess(false); setInvoiceInfo(null); }, 6000);
     } else {
@@ -294,11 +392,24 @@ const Billing = () => {
 
       {/* Right Column: Checkout Summary */}
       <div className="w-full xl:w-96 flex flex-col gap-6">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24">
-          <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 border-b dark:border-slate-800 pb-4">
-            <Receipt className="text-primary-600" size={20} />
-            Finalizar Venta
-          </h3>
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24 max-h-[calc(100vh-120px)] overflow-y-auto custom-scrollbar">
+            {/* Minimal Cash Balance Widget */}
+            {cashStatus && (
+              <div className="bg-slate-50 dark:bg-slate-800 px-5 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                  <span className="text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Balance en Caja</span>
+                </div>
+                <span className="text-xl font-black text-slate-900 dark:text-white tracking-tighter">
+                  ${cashStatus.expected_cash_total.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            )}
+
+            <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 border-b dark:border-slate-800 pb-4">
+              <Receipt className="text-primary-600" size={20} />
+              Finalizar Venta
+            </h3>
           
           <div className="space-y-3">
             <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
@@ -306,7 +417,7 @@ const Billing = () => {
               <span className="font-medium dark:text-slate-200">${getSubtotal().toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-              <span>Impuestos (15%)</span>
+              <span>ITBIS (18%)</span>
               <span className="font-medium dark:text-slate-200">${getTax().toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-xl font-black text-slate-900 dark:text-white pt-2 border-t dark:border-slate-800">
@@ -314,6 +425,72 @@ const Billing = () => {
               <span className="text-primary-600 dark:text-primary-400 tracking-tighter">${getTotal().toFixed(2)}</span>
             </div>
           </div>
+
+          <div className="space-y-3">
+            <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Tipo de Comprobante</p>
+            <div className="grid grid-cols-3 gap-2">
+              <button 
+                onClick={() => setInvoiceType('normal')}
+                className={`py-2 rounded-lg font-bold text-[10px] transition-all ${
+                  invoiceType === 'normal' 
+                    ? 'bg-slate-800 text-white dark:bg-primary-500 shadow-md' 
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                Ticket Normal
+              </button>
+              <button 
+                onClick={() => setInvoiceType('consumidor')}
+                className={`py-2 rounded-lg font-bold text-[10px] transition-all ${
+                  invoiceType === 'consumidor' 
+                    ? 'bg-slate-800 text-white dark:bg-primary-500 shadow-md' 
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                Consumidor Final
+              </button>
+              <button 
+                onClick={() => setInvoiceType('fiscal')}
+                className={`py-2 rounded-lg font-bold text-[10px] transition-all ${
+                  invoiceType === 'fiscal' 
+                    ? 'bg-slate-800 text-white dark:bg-primary-500 shadow-md' 
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                Crédito Fiscal
+              </button>
+            </div>
+          </div>
+
+          {(invoiceType === 'fiscal' || invoiceType === 'consumidor') && (
+            <div className="space-y-3 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 animate-in slide-in-from-right-2 duration-300">
+              <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                Datos del Cliente
+                {invoiceType === 'fiscal' && <span className="text-red-500">* Obligatorio</span>}
+              </p>
+              
+              <div className="space-y-2">
+                <input 
+                  type="text"
+                  placeholder="Nombre / Razón Social"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-primary-500 dark:text-white"
+                />
+                
+                {invoiceType === 'fiscal' && (
+                  <input 
+                    type="text"
+                    placeholder="RNC / Cédula"
+                    value={customerRNC}
+                    onChange={(e) => setCustomerRNC(e.target.value)}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-primary-500 dark:text-white"
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-3">
             <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Método de Pago</p>
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
@@ -353,6 +530,30 @@ const Billing = () => {
             </div>
           </div>
 
+          {paymentMethod === 'cash' && (
+            <div className="space-y-3 animate-in slide-in-from-top-2 duration-300">
+              <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Efectivo Recibido</p>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">$</span>
+                <input 
+                  type="number"
+                  placeholder="0.00"
+                  value={cashReceived}
+                  onChange={(e) => setCashReceived(e.target.value)}
+                  className="w-full pl-8 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-primary-500 font-bold text-slate-800 dark:text-white"
+                />
+              </div>
+              {parseFloat(cashReceived) > getTotal() && (
+                <div className="flex justify-between items-center px-4 py-2 bg-primary-50 dark:bg-primary-900/20 rounded-lg border border-primary-100 dark:border-primary-900/30">
+                  <span className="text-xs font-bold text-primary-700 dark:text-primary-400 uppercase">Cambio:</span>
+                  <span className="text-lg font-black text-primary-600 dark:text-primary-400">
+                    ${(parseFloat(cashReceived) - getTotal()).toFixed(2)}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           <button 
             disabled={cart.length === 0 || isProcessing}
             onClick={handleCheckout}
@@ -368,18 +569,69 @@ const Billing = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-green-800 dark:text-green-200 font-bold text-sm">¡Venta Exitosa!</p>
-                <p className="text-green-600 dark:text-green-400 text-xs">Factura descargada correctamente.</p>
-                {invoiceInfo && (
-                  <p className="text-green-500 dark:text-green-500 text-[10px] font-mono mt-1 truncate">
-                    📁 {invoiceInfo.folder}/{invoiceInfo.fileName}
-                  </p>
-                )}
+                <p className="text-green-600 dark:text-green-400 text-xs">La factura se ha generado correctamente.</p>
               </div>
             </div>
           )}
         </div>
       </div>
     </div>
+
+    {/* Cash Control Modal */}
+    {showCashControl && (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-300">
+        <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-8 flex flex-col gap-6 shadow-2xl relative animate-in zoom-in-95 duration-300 border border-slate-200 dark:border-slate-800">
+          <button 
+            onClick={() => setShowCashControl(false)} 
+            className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
+          >
+            <X size={20} />
+          </button>
+          <div className="text-center space-y-2">
+            <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tighter">Inicializar Caja</h2>
+            <p className="text-slate-500 text-xs font-medium">Configura los valores base para el día de hoy.</p>
+          </div>
+          <form onSubmit={handleUpdateCash} className="flex flex-col gap-4">
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Fondo de Caja (Apertura)</label>
+              <div className="relative">
+                <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                <input 
+                  type="number" 
+                  step="0.01"
+                  required
+                  value={cashForm.opening_balance}
+                  onChange={(e) => setCashForm({...cashForm, opening_balance: e.target.value})}
+                  className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-primary-500 font-bold"
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Caja Chica</label>
+              <div className="relative">
+                <Package className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                <input 
+                  type="number" 
+                  step="0.01"
+                  required
+                  value={cashForm.petty_cash}
+                  onChange={(e) => setCashForm({...cashForm, petty_cash: e.target.value})}
+                  className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-primary-500 font-bold"
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+            <button 
+              type="submit" 
+              className="w-full bg-primary-600 text-white font-black py-4 rounded-2xl hover:bg-primary-700 transition-all flex items-center justify-center gap-2 uppercase text-[10px] tracking-widest shadow-xl shadow-primary-500/20 mt-2"
+            >
+              Guardar Configuración
+            </button>
+          </form>
+        </div>
+      </div>
+    )}
 
     {/* Camera scanner modal — only opens on mobile */}
     {showCamera && (
