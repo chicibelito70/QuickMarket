@@ -393,39 +393,16 @@ const Billing = () => {
       {/* Right Column: Checkout Summary */}
       <div className="w-full xl:w-96 flex flex-col gap-6">
           <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24 max-h-[calc(100vh-120px)] overflow-y-auto custom-scrollbar">
-            {/* Cash Control Summary Widget - Rediseñado */}
+            {/* Minimal Cash Balance Widget */}
             {cashStatus && (
-              <div className="bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm relative overflow-hidden group">
-                <div className="flex justify-between items-center mb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Balance de Caja</h3>
-                  </div>
-                  <button 
-                    onClick={(e) => { e.stopPropagation(); setShowCashControl(true); }}
-                    className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors text-slate-400"
-                  >
-                    <Settings size={14} />
-                  </button>
+              <div className="bg-slate-50 dark:bg-slate-800 px-5 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                  <span className="text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Balance en Caja</span>
                 </div>
-                
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex flex-col">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter mb-0.5">Efectivo</span>
-                    <span className="text-sm font-black text-slate-800 dark:text-white">${cashStatus.total_cash_sales.toLocaleString()}</span>
-                  </div>
-                  <div className="flex flex-col text-right">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter mb-0.5">Fondo/Chica</span>
-                    <span className="text-sm font-black text-slate-800 dark:text-white">${(Number(cashStatus.opening_balance) + Number(cashStatus.petty_cash)).toLocaleString()}</span>
-                  </div>
-                </div>
-
-                <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700 flex justify-between items-center">
-                  <span className="text-[10px] font-black text-primary-600 dark:text-primary-400 uppercase tracking-widest">DEBE HABER</span>
-                  <span className="text-lg font-black text-slate-900 dark:text-white tracking-tighter italic">
-                    ${cashStatus.expected_cash_total.toLocaleString()}
-                  </span>
-                </div>
+                <span className="text-xl font-black text-slate-900 dark:text-white tracking-tighter">
+                  ${cashStatus.expected_cash_total.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                </span>
               </div>
             )}
 
