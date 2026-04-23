@@ -1,12 +1,13 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield, Menu, X } from 'lucide-react';
+import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield, Menu, X, Banknote } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
 import Billing from './pages/Billing';
 import Inventory from './pages/Inventory';
 import Employees from './pages/Employees';
 import Reports from './pages/Reports';
+import Cash from './pages/Cash';
 import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -94,6 +95,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
         <nav className="flex flex-col gap-2">
           <SidebarItem icon={LayoutDashboard} label="Dashboard" href="/" onClick={toggleMobileMenu} />
           <SidebarItem icon={ShoppingCart} label="Facturación" href="/billing" onClick={toggleMobileMenu} />
+          <SidebarItem icon={Banknote} label="Caja" href="/cash" onClick={toggleMobileMenu} />
           {(role === 'admin' || role === 'supervisor') && (
             <SidebarItem icon={Package} label="Inventario" href="/inventory" onClick={toggleMobileMenu} />
           )}
@@ -139,6 +141,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
         <nav className="flex flex-col gap-1">
           <SidebarItem icon={LayoutDashboard} label="Dashboard" href="/" />
           <SidebarItem icon={ShoppingCart} label="Facturación" href="/billing" />
+          <SidebarItem icon={Banknote} label="Caja" href="/cash" />
           
           {(role === 'admin' || role === 'supervisor') && (
             <SidebarItem icon={Package} label="Inventario" href="/inventory" />
@@ -292,6 +295,11 @@ function App() {
                   <Route path="/billing" element={
                     <ProtectedRoute allowedRoles={['admin', 'supervisor', 'cashier']}>
                       <Billing />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/cash" element={
+                    <ProtectedRoute allowedRoles={['admin', 'supervisor', 'cashier']}>
+                      <Cash />
                     </ProtectedRoute>
                   } />
                   <Route path="/inventory" element={

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Plus, Minus, Trash2, CreditCard, Banknote, QrCode, Receipt, ShoppingCart, Package, AlertTriangle, Loader2, Camera } from 'lucide-react';
+import { Search, Plus, Minus, Trash2, CreditCard, Banknote, QrCode, Receipt, ShoppingCart, Package, AlertTriangle, Loader2, Camera, Settings, DollarSign, X } from 'lucide-react';
 import CameraScanner from '../components/CameraScanner';
 import { useBillingStore, Product } from '../store/useBillingStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -29,6 +29,61 @@ const Billing = () => {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer'>('cash');
   const [invoiceType, setInvoiceType] = useState<'consumidor' | 'fiscal' | 'normal'>('normal');
   const [cashReceived, setCashReceived] = useState<string>('');
+  const [cashStatus, setCashStatus] = useState<any>({
+    opening_balance: 0,
+    petty_cash: 0,
+    total_cash_sales: 0,
+    expected_cash_total: 0
+  });
+  const [showCashControl, setShowCashControl] = useState(false);
+  const [cashForm, setCashForm] = useState({ opening_balance: '0', petty_cash: '0' });
+
+  useEffect(() => {
+    fetchCashStatus();
+  }, []);
+
+  const fetchCashStatus = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const apiUrl = import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3000`;
+      
+      const response = await fetch(`${apiUrl}/api/cash/status`, {
+        headers: {
+          'Authorization': `Bearer ${session?.access_token}`
+        }
+      });
+      
+      if (!response.ok) throw new Error('API Error');
+      
+      const data = await response.json();
+      setCashStatus(data);
+      setCashForm({ 
+        opening_balance: data.opening_balance.toString(), 
+        petty_cash: data.petty_cash.toString() 
+      });
+    } catch (error) {
+      console.error('Error fetching cash status - using defaults:', error);
+    }
+  };
+
+  const handleUpdateCash = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/cash/update`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token}`
+        },
+        body: JSON.stringify(cashForm)
+      });
+      setShowCashControl(false);
+      fetchCashStatus();
+    } catch (error) {
+      console.error('Error updating cash:', error);
+    }
+  };
   const [customerName, setCustomerName] = useState('');
   const [customerRNC, setCustomerRNC] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
@@ -152,6 +207,7 @@ const Billing = () => {
     
     if (result.success) {
       setSuccess(true);
+      fetchCashStatus(); // Refresh cash summary immediately
       const amountRec = paymentMethod === 'cash' ? parseFloat(cashReceived) || total : total;
       const change = paymentMethod === 'cash' ? (parseFloat(cashReceived) || total) - total : 0;
 
@@ -336,11 +392,47 @@ const Billing = () => {
 
       {/* Right Column: Checkout Summary */}
       <div className="w-full xl:w-96 flex flex-col gap-6">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24 max-h-[calc(100vh-120px)] overflow-y-auto custom-scrollbar">
-          <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 border-b dark:border-slate-800 pb-4">
-            <Receipt className="text-primary-600" size={20} />
-            Finalizar Venta
-          </h3>
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24 max-h-[calc(100vh-120px)] overflow-y-auto custom-scrollbar">
+            {/* Cash Control Summary Widget - Rediseñado */}
+            {cashStatus && (
+              <div className="bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm relative overflow-hidden group">
+                <div className="flex justify-between items-center mb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
+                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Balance de Caja</h3>
+                  </div>
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); setShowCashControl(true); }}
+                    className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors text-slate-400"
+                  >
+                    <Settings size={14} />
+                  </button>
+                </div>
+                
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex flex-col">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter mb-0.5">Efectivo</span>
+                    <span className="text-sm font-black text-slate-800 dark:text-white">${cashStatus.total_cash_sales.toLocaleString()}</span>
+                  </div>
+                  <div className="flex flex-col text-right">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter mb-0.5">Fondo/Chica</span>
+                    <span className="text-sm font-black text-slate-800 dark:text-white">${(Number(cashStatus.opening_balance) + Number(cashStatus.petty_cash)).toLocaleString()}</span>
+                  </div>
+                </div>
+
+                <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700 flex justify-between items-center">
+                  <span className="text-[10px] font-black text-primary-600 dark:text-primary-400 uppercase tracking-widest">DEBE HABER</span>
+                  <span className="text-lg font-black text-slate-900 dark:text-white tracking-tighter italic">
+                    ${cashStatus.expected_cash_total.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 border-b dark:border-slate-800 pb-4">
+              <Receipt className="text-primary-600" size={20} />
+              Finalizar Venta
+            </h3>
           
           <div className="space-y-3">
             <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
@@ -507,6 +599,62 @@ const Billing = () => {
         </div>
       </div>
     </div>
+
+    {/* Cash Control Modal */}
+    {showCashControl && (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-300">
+        <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-8 flex flex-col gap-6 shadow-2xl relative animate-in zoom-in-95 duration-300 border border-slate-200 dark:border-slate-800">
+          <button 
+            onClick={() => setShowCashControl(false)} 
+            className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
+          >
+            <X size={20} />
+          </button>
+          <div className="text-center space-y-2">
+            <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tighter">Inicializar Caja</h2>
+            <p className="text-slate-500 text-xs font-medium">Configura los valores base para el día de hoy.</p>
+          </div>
+          <form onSubmit={handleUpdateCash} className="flex flex-col gap-4">
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Fondo de Caja (Apertura)</label>
+              <div className="relative">
+                <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                <input 
+                  type="number" 
+                  step="0.01"
+                  required
+                  value={cashForm.opening_balance}
+                  onChange={(e) => setCashForm({...cashForm, opening_balance: e.target.value})}
+                  className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-primary-500 font-bold"
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Caja Chica</label>
+              <div className="relative">
+                <Package className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                <input 
+                  type="number" 
+                  step="0.01"
+                  required
+                  value={cashForm.petty_cash}
+                  onChange={(e) => setCashForm({...cashForm, petty_cash: e.target.value})}
+                  className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-primary-500 font-bold"
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+            <button 
+              type="submit" 
+              className="w-full bg-primary-600 text-white font-black py-4 rounded-2xl hover:bg-primary-700 transition-all flex items-center justify-center gap-2 uppercase text-[10px] tracking-widest shadow-xl shadow-primary-500/20 mt-2"
+            >
+              Guardar Configuración
+            </button>
+          </form>
+        </div>
+      </div>
+    )}
 
     {/* Camera scanner modal — only opens on mobile */}
     {showCamera && (
