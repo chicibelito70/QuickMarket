@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield, Menu, X, Banknote } from 'lucide-react';
+import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield, Menu, X, Banknote, Truck } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
 import Billing from './pages/Billing';
@@ -8,6 +8,7 @@ import Inventory from './pages/Inventory';
 import Employees from './pages/Employees';
 import Reports from './pages/Reports';
 import Cash from './pages/Cash';
+import Purchases from './pages/Purchases';
 import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -97,7 +98,10 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
           <SidebarItem icon={ShoppingCart} label="Facturación" href="/billing" onClick={toggleMobileMenu} />
           <SidebarItem icon={Banknote} label="Caja" href="/cash" onClick={toggleMobileMenu} />
           {(role === 'admin' || role === 'supervisor') && (
-            <SidebarItem icon={Package} label="Inventario" href="/inventory" onClick={toggleMobileMenu} />
+            <>
+              <SidebarItem icon={Package} label="Inventario" href="/inventory" onClick={toggleMobileMenu} />
+              <SidebarItem icon={Truck} label="Compras" href="/purchases" onClick={toggleMobileMenu} />
+            </>
           )}
           {role === 'admin' && (
             <SidebarItem icon={Users} label="Empleados" href="/employees" onClick={toggleMobileMenu} />
@@ -144,7 +148,10 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
           <SidebarItem icon={Banknote} label="Caja" href="/cash" />
           
           {(role === 'admin' || role === 'supervisor') && (
-            <SidebarItem icon={Package} label="Inventario" href="/inventory" />
+            <>
+              <SidebarItem icon={Package} label="Inventario" href="/inventory" />
+              <SidebarItem icon={Truck} label="Compras" href="/purchases" />
+            </>
           )}
 
           {role === 'admin' && (
@@ -305,6 +312,11 @@ function App() {
                   <Route path="/inventory" element={
                     <ProtectedRoute allowedRoles={['admin', 'supervisor']}>
                       <Inventory />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/purchases" element={
+                    <ProtectedRoute allowedRoles={['admin', 'supervisor']}>
+                      <Purchases />
                     </ProtectedRoute>
                   } />
                   <Route path="/employees" element={
