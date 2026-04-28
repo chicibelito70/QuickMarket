@@ -19,7 +19,8 @@ const Billing = () => {
     isProcessing,
     completeSale
   } = useBillingStore();
-  const { user } = useAuthStore();
+  const { user, profile } = useAuthStore();
+  const isAdminOrSupervisor = profile?.role === 'admin' || profile?.role === 'supervisor';
 
   const [barcode, setBarcode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -394,7 +395,7 @@ const Billing = () => {
       <div className="w-full xl:w-96 flex flex-col gap-6">
           <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24 max-h-[calc(100vh-120px)] overflow-y-auto custom-scrollbar">
             {/* Minimal Cash Balance Widget */}
-            {cashStatus && (
+            {cashStatus && isAdminOrSupervisor && (
               <div className="bg-slate-50 dark:bg-slate-800 px-5 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
