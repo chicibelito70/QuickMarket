@@ -3,7 +3,8 @@ import axios from 'axios';
 import { supabase } from '../lib/supabase';
 import { useAuthStore } from './useAuthStore';
 
-const API_URL = 'http://localhost:3000';
+const API_URL = import.meta.env.VITE_API_URL || 
+  `${window.location.protocol}//${window.location.hostname}:3000`;
 
 export interface Product {
   id: string;
@@ -94,7 +95,7 @@ export const useBillingStore = create<BillingState>((set, get) => ({
     set({ isProcessing: true });
     
     try {
-      const apiUrl = `http://${window.location.hostname}:3000/api/sales`;
+      const apiUrl = `${API_URL}/api/sales`;
       await axios.post(apiUrl, {
         items: cart.map(item => ({
           product_id: item.id,

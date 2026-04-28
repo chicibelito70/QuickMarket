@@ -5,6 +5,7 @@ import {
   RefreshCw, X, DollarSign, FileText
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useAuthStore } from '../store/useAuthStore';
 
 const API_URL = import.meta.env.VITE_API_URL ||
   `${window.location.protocol}//${window.location.hostname}:3000`;
@@ -86,6 +87,9 @@ const Cash = () => {
     withdrawal: { label: 'Retiro',         color: 'text-amber-600 dark:text-amber-400',     icon: Banknote }
   };
 
+  const { profile } = useAuthStore();
+  const isAdminOrSupervisor = profile?.role === 'admin' || profile?.role === 'supervisor';
+
   if (loading) return (
     <div className="flex items-center justify-center min-h-[60vh]">
       <Loader2 className="animate-spin text-primary-600" size={48} />
@@ -115,14 +119,19 @@ const Cash = () => {
             onClick={fetchCash}
             className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-500 hover:text-primary-600 transition-all shadow-sm"
           ><RefreshCw size={18} /></button>
-          <button
-            onClick={() => setShowSettingsModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:border-primary-500 transition-all shadow-sm font-bold text-sm"
-          ><Settings size={16} /> Inicializar Caja</button>
-          <button
-            onClick={() => setShowMovementModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-primary-600 text-white rounded-xl font-bold text-sm hover:bg-primary-700 transition-all shadow-lg shadow-primary-500/20"
-          ><Plus size={16} /> Movimiento</button>
+          
+          {isAdminOrSupervisor && (
+            <>
+              <button
+                onClick={() => setShowSettingsModal(true)}
+                className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:border-primary-500 transition-all shadow-sm font-bold text-sm"
+              ><Settings size={16} /> Inicializar Caja</button>
+              <button
+                onClick={() => setShowMovementModal(true)}
+                className="flex items-center gap-2 px-4 py-2.5 bg-primary-600 text-white rounded-xl font-bold text-sm hover:bg-primary-700 transition-all shadow-lg shadow-primary-500/20"
+              ><Plus size={16} /> Movimiento</button>
+            </>
+          )}
         </div>
       </div>
 
@@ -130,11 +139,20 @@ const Cash = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="col-span-2 bg-slate-900 text-white p-6 rounded-3xl flex flex-col gap-2 relative overflow-hidden shadow-2xl shadow-slate-900/20">
           <div className="absolute top-0 right-0 w-40 h-40 bg-primary-600/10 rounded-full -mr-20 -mt-20" />
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Debe Haber en Caja</p>
-          <p className="text-4xl font-black tracking-tighter text-white relative z-10">${expected.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
+          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+            {isAdminOrSupervisor ? 'Debe Haber en Caja' : 'Estatus de Caja'}
+          </p>
+          <p className="text-4xl font-black tracking-tighter text-white relative z-10">
+            {isAdminOrSupervisor 
+              ? `$${expected.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+              : 'PROTEGIDO'
+            }
+          </p>
           <div className="flex items-center gap-2 mt-1">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span className="text-[10px] font-bold text-slate-400 uppercase">Balance actualizado</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase">
+              {isAdminOrSupervisor ? 'Balance actualizado' : 'Terminal en línea'}
+            </span>
           </div>
         </div>
 

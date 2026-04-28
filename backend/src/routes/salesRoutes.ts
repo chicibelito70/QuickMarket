@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { createSale } from '../controllers/salesController';
-import { authenticate } from '../middleware/authMiddleware';
+import { authenticate, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
 
-// All sales routes require authentication
-router.use(authenticate);
+// All sales routes require authentication and proper role
+router.use(authenticate, requireRole(['admin', 'supervisor', 'cashier']));
 
 router.post('/', createSale);
 
