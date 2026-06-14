@@ -69,9 +69,10 @@ const Billing = () => {
 
   const handleUpdateCash = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/cash/update`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/cash/update`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -79,10 +80,15 @@ const Billing = () => {
         },
         body: JSON.stringify(cashForm)
       });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || result.message || 'Error al inicializar la caja');
+      }
       setShowCashControl(false);
       fetchCashStatus();
-    } catch (error) {
-      console.error('Error updating cash:', error);
+    } catch (err: any) {
+      console.error('Error updating cash:', err);
+      setError(err.message || 'Error al actualizar la caja');
     }
   };
   const [customerName, setCustomerName] = useState('');
@@ -593,6 +599,12 @@ const Billing = () => {
             <p className="text-slate-500 text-xs font-medium">Configura los valores base para el día de hoy.</p>
           </div>
           <form onSubmit={handleUpdateCash} className="flex flex-col gap-4">
+            {error && (
+              <div className="p-3 bg-red-50 text-red-600 rounded-xl flex items-center gap-2 text-sm font-bold border border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30">
+                <AlertTriangle size={16} className="shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
             <div className="space-y-2">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Fondo de Caja (Apertura)</label>
               <div className="relative">
