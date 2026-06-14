@@ -5,6 +5,7 @@ import { useBillingStore, Product } from '../store/useBillingStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { supabase } from '../lib/supabase';
 import { generateInvoicePDF } from '../utils/invoiceGenerator';
+import { useCashStore } from '../store/useCashStore';
 
 const Billing = () => {
   const { 
@@ -19,8 +20,13 @@ const Billing = () => {
     isProcessing,
     completeSale
   } = useBillingStore();
+
+  const { user } = useAuthStore();
+  const { cashStatus, fetchCashStatus, updateCash } = useCashStore();
+
   const { user, profile } = useAuthStore();
   const isAdminOrSupervisor = profile?.role === 'admin' || profile?.role === 'supervisor';
+
 
   const [barcode, setBarcode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -30,12 +36,6 @@ const Billing = () => {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer'>('cash');
   const [invoiceType, setInvoiceType] = useState<'consumidor' | 'fiscal' | 'normal'>('normal');
   const [cashReceived, setCashReceived] = useState<string>('');
-  const [cashStatus, setCashStatus] = useState<any>({
-    opening_balance: 0,
-    petty_cash: 0,
-    total_cash_sales: 0,
-    expected_cash_total: 0
-  });
   const [showCashControl, setShowCashControl] = useState(false);
   const [cashForm, setCashForm] = useState({ opening_balance: '0', petty_cash: '0' });
 
@@ -43,34 +43,25 @@ const Billing = () => {
     fetchCashStatus();
   }, []);
 
-  const fetchCashStatus = async () => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const apiUrl = import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3000`;
-      
-      const response = await fetch(`${apiUrl}/api/cash/status`, {
-        headers: {
-          'Authorization': `Bearer ${session?.access_token}`
-        }
+  useEffect(() => {
+    if (cashStatus) {
+      setCashForm({
+        opening_balance: cashStatus.opening_balance?.toString() || '0',
+        petty_cash: cashStatus.petty_cash?.toString() || '0'
       });
-      
-      if (!response.ok) throw new Error('API Error');
-      
-      const data = await response.json();
-      setCashStatus(data);
-      setCashForm({ 
-        opening_balance: data.opening_balance.toString(), 
-        petty_cash: data.petty_cash.toString() 
-      });
-    } catch (error) {
-      console.error('Error fetching cash status - using defaults:', error);
     }
-  };
+  }, [cashStatus]);
 
   const handleUpdateCash = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     try {
+
+      await updateCash(parseFloat(cashForm.opening_balance), parseFloat(cashForm.petty_cash));
+      setShowCashControl(false);
+    } catch (error) {
+      console.error('Error updating cash:', error);
+
       const { data: { session } } = await supabase.auth.getSession();
       const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/cash/update`, {
         method: 'POST',
@@ -466,6 +457,21 @@ const Billing = () => {
               >
                 Crédito Fiscal
               </button>
+              <button 
+                onClick={() => setShowCashControl(true)}
+                className={`py-2 rounded-lg font-bold text-[10px] transition-all flex items-center justify-center ${
+                  invoiceType === 'fiscal' 
+                    ? 'bg-slate-800 text-white dark:bg-primary-500 shadow-md' 
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Settings size={18} />
+              </button>
+              {(!cashStatus || !cashStatus.id) && (
+                <div className="px-2 py-1 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 text-[8px] font-black uppercase tracking-tighter rounded-md animate-pulse">
+                  Turno No Iniciado
+                </div>
+              )}
             </div>
           </div>
 
@@ -558,6 +564,22 @@ const Billing = () => {
                   </span>
                 </div>
               )}
+
+              {/* Insufficient Cash Warning */}
+              {parseFloat(cashReceived) > getTotal() && cashStatus && (parseFloat(cashReceived) - getTotal()) > (cashStatus.expected_cash_total || 0) && (
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/30 rounded-xl flex items-center gap-2 animate-pulse">
+                  <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+                  <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400 leading-tight">
+                    ATENCIÓN: No hay suficiente efectivo en caja para devolver ${ (parseFloat(cashReceived) - getTotal()).toFixed(2) }. 
+                    <button 
+                      onClick={() => setShowCashControl(true)}
+                      className="ml-1 text-primary-600 underline font-black"
+                    >
+                      Ingresar fondo ahora
+                    </button>
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
@@ -595,7 +617,7 @@ const Billing = () => {
             <X size={20} />
           </button>
           <div className="text-center space-y-2">
-            <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tighter">Inicializar Caja</h2>
+            <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tighter">Abrir Turno</h2>
             <p className="text-slate-500 text-xs font-medium">Configura los valores base para el día de hoy.</p>
           </div>
           <form onSubmit={handleUpdateCash} className="flex flex-col gap-4">

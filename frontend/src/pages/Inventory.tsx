@@ -51,32 +51,24 @@ const Inventory = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    await Promise.all([fetchProducts(), fetchCategories()]);
-    setLoading(false);
-  };
-
-  const fetchProducts = async () => {
-    const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .order('name', { ascending: true });
-
-    if (error) console.error('Error products:', error);
-    else setProducts(data || []);
-  };
-
-  const fetchCategories = async () => {
-    const { data, error } = await supabase
-      .from('categories')
-      .select('*')
-      .order('name', { ascending: true });
-
-    if (error) console.error('Error categories:', error);
-    else {
-      setCategories(data || []);
-      if (data && data.length > 0 && !formData.category) {
-        setFormData(prev => ({ ...prev, category: data[0].name }));
+    try {
+      const [pd, cd] = await Promise.all([
+        supabase.from('products').select('*').order('name', { ascending: true }),
+        supabase.from('categories').select('*').order('name', { ascending: true })
+      ]);
+      
+      if (pd.data) setProducts(pd.data);
+      if (cd.data) {
+        setCategories(cd.data);
+        // Do not overwrite category if it's already selected in the form
+        if (cd.data.length > 0 && !formData.category) {
+          setFormData(prev => ({ ...prev, category: cd.data![0].name }));
+        }
       }
+    } catch (err) {
+      console.error('Error fetching inventory data:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -93,7 +85,7 @@ const Inventory = () => {
       alert('Error: ' + error.message);
     } else {
       setNewCatName('');
-      fetchCategories();
+      fetchData();
     }
     setSavingCat(false);
   };
@@ -102,7 +94,7 @@ const Inventory = () => {
     if (window.confirm(`¿Eliminar categoría "${name}"? Los productos con esta categoría no se borrarán.`)) {
       const { error } = await supabase.from('categories').delete().eq('id', id);
       if (error) alert('Error: ' + error.message);
-      else fetchCategories();
+      else fetchData();
     }
   };
 
@@ -128,7 +120,7 @@ const Inventory = () => {
     if (window.confirm(`¿Estás seguro de eliminar "${name}"?`)) {
       const { error } = await supabase.from('products').delete().eq('id', id);
       if (error) alert('Error: ' + error.message);
-      else fetchProducts();
+      else fetchData();
     }
   };
 
@@ -154,7 +146,7 @@ const Inventory = () => {
         if (error) throw error;
       }
       setIsModalOpen(false);
-      fetchProducts();
+      fetchData();
     } catch (err: any) {
       alert('Error: ' + err.message);
     } finally {

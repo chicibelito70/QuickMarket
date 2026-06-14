@@ -27,6 +27,19 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       return res.status(401).json({ error: 'Token inválido o expirado' });
     }
 
+    // Fetch profile to get role and active status
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role, is_active')
+      .eq('id', user.id)
+      .single();
+
+    if (!profile || !profile.is_active) {
+      return res.status(403).json({ error: 'Cuenta inactiva o perfil no encontrado' });
+    }
+
+    req.user = { ...user, role: profile.role };
+
     // Fetch the user profile from DB to enforce RBAC and active status
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
@@ -44,9 +57,10 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
 
     req.user = user;
     req.profile = profile;
+
     next();
   } catch (err: any) {
-    // Avoid exposing the actual error trace to the client (Information Disclosure Fix)
+    // Avoid exposing the actual error trace to the client
     console.error('Auth Middleware Fault:', err?.message || 'Unknown');
     res.status(500).json({ error: 'Error interno del servidor en validación de seguridad' });
   }
@@ -54,6 +68,11 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
 
 export const requireRole = (allowedRoles: string[]) => {
   return (req: Request, res: Response, next: NextFunction) => {
+
+    if (!req.user || !allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({ error: 'No tiene permisos para realizar esta acción' });
+    }
+
     if (!req.profile || !req.profile.role) {
       return res.status(403).json({ error: 'Privilegios insuficientes o no identificados' });
     }

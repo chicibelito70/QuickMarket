@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserPlus, Search, Shield, MoreVertical, CheckCircle2, XCircle, Loader2, Edit2, Key, Mail, User } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useAuthStore } from '../store/useAuthStore';
 
 interface Employee {
   id: string;
@@ -74,13 +75,19 @@ const Employees = () => {
     const cleanUsername = formData.username.trim() || null;
 
     try {
+      const { session } = useAuthStore.getState();
+      const token = session?.access_token;
+      
       const apiUrl = `http://${window.location.hostname}:3000/api/employees`;
       
       if (editingEmployee) {
         // UPDATE Existing Profile (via Backend Admin API)
         const response = await fetch(`${apiUrl}/${editingEmployee.id}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
           body: JSON.stringify({
             full_name: cleanFullName,
             username: cleanUsername,
@@ -101,7 +108,10 @@ const Employees = () => {
         // CREATE New Employee (via Backend Admin API)
         const response = await fetch(apiUrl, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
           body: JSON.stringify({
             email: cleanEmail,
             username: cleanUsername,
