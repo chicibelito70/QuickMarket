@@ -26,10 +26,30 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       return res.status(401).json({ error: 'Token inválido o expirado' });
     }
 
-    req.user = user;
+    // Fetch profile to get role and active status
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role, is_active')
+      .eq('id', user.id)
+      .single();
+
+    if (!profile || !profile.is_active) {
+      return res.status(403).json({ error: 'Cuenta inactiva o perfil no encontrado' });
+    }
+
+    req.user = { ...user, role: profile.role };
     next();
   } catch (err) {
     console.error('Auth Middleware Error:', err);
     res.status(500).json({ error: 'Error interno del servidor en autenticación' });
   }
+};
+
+export const requireRole = (allowedRoles: string[]) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user || !allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({ error: 'No tiene permisos para realizar esta acción' });
+    }
+    next();
+  };
 };

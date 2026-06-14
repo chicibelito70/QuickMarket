@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { getCashStatus, updateCashSettings, addCashMovement } from '../controllers/cashController';
-import { authenticate } from '../middleware/authMiddleware';
+import { getCashStatus, updateCashSettings, addCashMovement, closeShift } from '../controllers/cashController';
+import { authenticate, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
 
 router.get('/status', authenticate, getCashStatus);
-router.post('/update', authenticate, updateCashSettings);
-router.post('/move', authenticate, addCashMovement);
+router.post('/update', authenticate, requireRole(['admin', 'supervisor']), updateCashSettings);
+router.post('/move', authenticate, requireRole(['admin', 'supervisor']), addCashMovement);
+router.post('/close-shift', authenticate, requireRole(['admin', 'supervisor', 'cashier']), closeShift);
 
 export default router;

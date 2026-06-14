@@ -35,15 +35,13 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// Test Supabase connection
-app.get('/api/test-db', async (req, res) => {
-  try {
-    const { data, error } = await supabase.from('products').select('count');
-    if (error) throw error;
-    res.json({ message: 'Database connection successful', data });
-  } catch (error: any) {
-    res.status(500).json({ message: 'Database connection failed', error: error.message });
-  }
+// Manejador de errores global para evitar fugas de información
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  console.error(err.stack);
+  res.status(500).json({ 
+    message: 'Ha ocurrido un error interno en el servidor',
+    error: process.env.NODE_ENV === 'development' ? err.message : 'Consulte con el administrador'
+  });
 });
 
 app.listen(Number(port), '0.0.0.0', () => {
