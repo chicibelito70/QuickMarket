@@ -9,9 +9,9 @@ router.use(authenticate);
 router.use(requireRole(['admin']));
 
 // Endpoint for admin to create employees
-router.post('/', createEmployee);
+router.post('/', authenticate, requireRole(['admin']), createEmployee);
 
 // Endpoint for admin to update employees
-router.patch('/:id', updateEmployee);
+router.patch('/:id', authenticate, requireRole(['admin']), updateEmployee);
 
 export default router;

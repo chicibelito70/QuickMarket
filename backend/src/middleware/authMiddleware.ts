@@ -6,6 +6,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: any;
+      profile?: any;
     }
   }
 }
@@ -38,18 +39,48 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     }
 
     req.user = { ...user, role: profile.role };
+
+    // Fetch the user profile from DB to enforce RBAC and active status
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+
+    if (profileError || !profile) {
+      return res.status(403).json({ error: 'Perfil de usuario no localizado' });
+    }
+
+    if (profile.is_active === false) {
+      return res.status(403).json({ error: 'Cuenta bloqueada o inactiva' });
+    }
+
+    req.user = user;
+    req.profile = profile;
+
     next();
-  } catch (err) {
-    console.error('Auth Middleware Error:', err);
-    res.status(500).json({ error: 'Error interno del servidor en autenticación' });
+  } catch (err: any) {
+    // Avoid exposing the actual error trace to the client
+    console.error('Auth Middleware Fault:', err?.message || 'Unknown');
+    res.status(500).json({ error: 'Error interno del servidor en validación de seguridad' });
   }
 };
 
 export const requireRole = (allowedRoles: string[]) => {
   return (req: Request, res: Response, next: NextFunction) => {
+
     if (!req.user || !allowedRoles.includes(req.user.role)) {
       return res.status(403).json({ error: 'No tiene permisos para realizar esta acción' });
     }
+
+    if (!req.profile || !req.profile.role) {
+      return res.status(403).json({ error: 'Privilegios insuficientes o no identificados' });
+    }
+
+    if (!allowedRoles.includes(req.profile.role)) {
+      return res.status(403).json({ error: `Acceso denegado. Se requiere nivel de acceso superior.` });
+    }
+
     next();
   };
 };

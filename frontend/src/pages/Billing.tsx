@@ -20,8 +20,13 @@ const Billing = () => {
     isProcessing,
     completeSale
   } = useBillingStore();
+
   const { user } = useAuthStore();
   const { cashStatus, fetchCashStatus, updateCash } = useCashStore();
+
+  const { user, profile } = useAuthStore();
+  const isAdminOrSupervisor = profile?.role === 'admin' || profile?.role === 'supervisor';
+
 
   const [barcode, setBarcode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -49,11 +54,32 @@ const Billing = () => {
 
   const handleUpdateCash = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     try {
+
       await updateCash(parseFloat(cashForm.opening_balance), parseFloat(cashForm.petty_cash));
       setShowCashControl(false);
     } catch (error) {
       console.error('Error updating cash:', error);
+
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/cash/update`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token}`
+        },
+        body: JSON.stringify(cashForm)
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || result.message || 'Error al inicializar la caja');
+      }
+      setShowCashControl(false);
+      fetchCashStatus();
+    } catch (err: any) {
+      console.error('Error updating cash:', err);
+      setError(err.message || 'Error al actualizar la caja');
     }
   };
   const [customerName, setCustomerName] = useState('');
@@ -366,7 +392,7 @@ const Billing = () => {
       <div className="w-full xl:w-96 flex flex-col gap-6">
           <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24 max-h-[calc(100vh-120px)] overflow-y-auto custom-scrollbar">
             {/* Minimal Cash Balance Widget */}
-            {cashStatus && (
+            {cashStatus && isAdminOrSupervisor && (
               <div className="bg-slate-50 dark:bg-slate-800 px-5 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
@@ -595,6 +621,12 @@ const Billing = () => {
             <p className="text-slate-500 text-xs font-medium">Configura los valores base para el día de hoy.</p>
           </div>
           <form onSubmit={handleUpdateCash} className="flex flex-col gap-4">
+            {error && (
+              <div className="p-3 bg-red-50 text-red-600 rounded-xl flex items-center gap-2 text-sm font-bold border border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30">
+                <AlertTriangle size={16} className="shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
             <div className="space-y-2">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Fondo de Caja (Apertura)</label>
               <div className="relative">

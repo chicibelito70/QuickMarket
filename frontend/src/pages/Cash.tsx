@@ -5,7 +5,11 @@ import {
   RefreshCw, X, DollarSign, FileText
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+
 import { useCashStore } from '../store/useCashStore';
+
+import { useAuthStore } from '../store/useAuthStore';
+
 
 const API_URL = import.meta.env.VITE_API_URL ||
   `${window.location.protocol}//${window.location.hostname}:3000`;
@@ -28,6 +32,7 @@ const Cash = () => {
   const [settingsForm, setSettingsForm] = useState({ opening_balance: '0', petty_cash: '0' });
   const [movForm, setMovForm] = useState({ amount: '', description: '' });
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const today = new Date().toLocaleDateString('es-DO', { timeZone: 'America/Santo_Domingo', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
@@ -48,16 +53,36 @@ const Cash = () => {
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError(null);
     try {
+
       await updateCash(parseFloat(settingsForm.opening_balance), parseFloat(settingsForm.petty_cash));
       setShowSettingsModal(false);
+
+      const headers = await getAuthHeaders();
+      const res = await fetch(`${API_URL}/api/cash/update`, {
+        method: 'POST', headers,
+        body: JSON.stringify(settingsForm)
+      });
+      if (!res.ok) {
+        const result = await res.json().catch(() => ({}));
+        throw new Error(result.error || result.message || 'Error al actualizar la caja');
+      }
+      setShowSettingsModal(false);
+      fetchCash();
+    } catch (err: any) {
+      console.error(err);
+      setError(err.message || 'Error de conexión');
+
     } finally { setSaving(false); }
   };
 
   const handleAddMovement = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError(null);
     try {
+
       await addMovement(movType, parseFloat(movForm.amount), movForm.description);
       setShowMovementModal(false);
       setMovForm({ amount: '', description: '' });
@@ -71,6 +96,23 @@ const Cash = () => {
     try {
       await closeShift(parseFloat(closeForm.real_cash));
       setShowCloseModal(false);
+
+      const headers = await getAuthHeaders();
+      const res = await fetch(`${API_URL}/api/cash/move`, {
+        method: 'POST', headers,
+        body: JSON.stringify({ type: movType, amount: movForm.amount, description: movForm.description })
+      });
+      if (!res.ok) {
+        const result = await res.json().catch(() => ({}));
+        throw new Error(result.error || result.message || 'Error al registrar el movimiento');
+      }
+      setShowMovementModal(false);
+      setMovForm({ amount: '', description: '' });
+      fetchCash();
+    } catch (err: any) {
+      console.error(err);
+      setError(err.message || 'Error de conexión');
+
     } finally { setSaving(false); }
   };
 
@@ -79,6 +121,9 @@ const Cash = () => {
     expense:    { label: 'Gasto',          color: 'text-red-600 dark:text-red-400',         icon: ArrowDownCircle },
     withdrawal: { label: 'Retiro',         color: 'text-amber-600 dark:text-amber-400',     icon: Banknote }
   };
+
+  const { profile } = useAuthStore();
+  const isAdminOrSupervisor = profile?.role === 'admin' || profile?.role === 'supervisor';
 
   if (loading) return (
     <div className="flex items-center justify-center min-h-[60vh]">
@@ -121,6 +166,7 @@ const Cash = () => {
           )}
         </div>
         <div className="flex gap-2">
+
           {!isClosed && (
             <>
               <button
@@ -131,10 +177,24 @@ const Cash = () => {
                 onClick={() => setShowSettingsModal(true)}
                 className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-500/20 font-bold text-sm"
               ><Plus size={16} /> Abrir Turno</button>
+
+          <button
+            onClick={fetchCash}
+            className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-500 hover:text-primary-600 transition-all shadow-sm"
+          ><RefreshCw size={18} /></button>
+          
+          {isAdminOrSupervisor && (
+            <>
+              <button
+                onClick={() => setShowSettingsModal(true)}
+                className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:border-primary-500 transition-all shadow-sm font-bold text-sm"
+              ><Settings size={16} /> Inicializar Caja</button>
+
               <button
                 onClick={() => setShowMovementModal(true)}
                 className="flex items-center gap-2 px-4 py-2.5 bg-primary-600 text-white rounded-xl font-bold text-sm hover:bg-primary-700 transition-all shadow-lg shadow-primary-500/20"
               ><Plus size={16} /> Movimiento</button>
+
               <button
                 onClick={() => setShowCloseModal(true)}
                 className="flex items-center gap-2 px-4 py-2.5 bg-red-600 text-white rounded-xl font-bold text-sm hover:bg-red-700 transition-all shadow-lg shadow-red-500/20"
@@ -147,10 +207,15 @@ const Cash = () => {
               className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 text-white rounded-xl font-bold text-sm hover:bg-slate-900 transition-all"
             ><RefreshCw size={16} /> Ver Resumen</button>
           )}
+
+            </>
+          )}
+
         </div>
       </div>
 
       {/* KPI Cards */}
+
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="col-span-2 lg:col-span-1 bg-slate-900 text-white p-6 rounded-3xl flex flex-col gap-2 relative overflow-hidden shadow-2xl shadow-slate-900/20">
           <div className="absolute top-0 right-0 w-40 h-40 bg-emerald-600/10 rounded-full -mr-20 -mt-20" />
@@ -159,6 +224,25 @@ const Cash = () => {
           <div className="flex items-center gap-2 mt-1">
             <span className={`w-2 h-2 rounded-full animate-pulse ${isClosed ? 'bg-red-500' : 'bg-emerald-400'}`}></span>
             <span className="text-[10px] font-bold text-slate-400 uppercase">{isClosed ? 'Turno Cerrado' : 'Turno Abierto / En Curso'}</span>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="col-span-2 bg-slate-900 text-white p-6 rounded-3xl flex flex-col gap-2 relative overflow-hidden shadow-2xl shadow-slate-900/20">
+          <div className="absolute top-0 right-0 w-40 h-40 bg-primary-600/10 rounded-full -mr-20 -mt-20" />
+          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+            {isAdminOrSupervisor ? 'Debe Haber en Caja' : 'Estatus de Caja'}
+          </p>
+          <p className="text-4xl font-black tracking-tighter text-white relative z-10">
+            {isAdminOrSupervisor 
+              ? `$${expected.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+              : 'PROTEGIDO'
+            }
+          </p>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase">
+              {isAdminOrSupervisor ? 'Balance actualizado' : 'Terminal en línea'}
+            </span>
+
           </div>
         </div>
 
@@ -317,14 +401,20 @@ const Cash = () => {
 
       {/* Settings Modal */}
       {showSettingsModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm" onClick={() => setShowSettingsModal(false)}>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm" onClick={() => { setShowSettingsModal(false); setError(null); }}>
           <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-8 flex flex-col gap-6 shadow-2xl border border-slate-200 dark:border-slate-800 relative" onClick={e => e.stopPropagation()}>
-            <button onClick={() => setShowSettingsModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 z-10"><X size={20} /></button>
+            <button onClick={() => { setShowSettingsModal(false); setError(null); }} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 z-10"><X size={20} /></button>
             <div className="text-center">
               <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tighter">Abrir Turno</h2>
               <p className="text-slate-500 text-xs font-medium mt-1">Configura los fondos del día de hoy.</p>
             </div>
             <form onSubmit={handleSaveSettings} className="flex flex-col gap-4">
+              {error && (
+                <div className="p-3 bg-red-50 text-red-600 rounded-xl flex items-center gap-2 text-sm font-bold border border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30">
+                  <AlertTriangle size={16} className="shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Fondo de Apertura</label>
                 <div className="relative">
@@ -353,9 +443,9 @@ const Cash = () => {
 
       {/* Movement Modal */}
       {showMovementModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm" onClick={() => setShowMovementModal(false)}>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm" onClick={() => { setShowMovementModal(false); setError(null); }}>
           <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-8 flex flex-col gap-6 shadow-2xl border border-slate-200 dark:border-slate-800 relative" onClick={e => e.stopPropagation()}>
-            <button onClick={() => setShowMovementModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 z-10"><X size={20} /></button>
+            <button onClick={() => { setShowMovementModal(false); setError(null); }} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 z-10"><X size={20} /></button>
             <div className="text-center">
               <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tighter">Nuevo Movimiento</h2>
               <p className="text-slate-500 text-xs font-medium mt-1">Registra un gasto, ingreso o retiro.</p>
@@ -370,6 +460,12 @@ const Cash = () => {
               ))}
             </div>
             <form onSubmit={handleAddMovement} className="flex flex-col gap-4">
+              {error && (
+                <div className="p-3 bg-red-50 text-red-600 rounded-xl flex items-center gap-2 text-sm font-bold border border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30">
+                  <AlertTriangle size={16} className="shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Monto</label>
                 <div className="relative">
