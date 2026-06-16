@@ -21,9 +21,7 @@ const Billing = () => {
     completeSale
   } = useBillingStore();
 
-  const { user } = useAuthStore();
   const { cashStatus, fetchCashStatus, updateCash } = useCashStore();
-
   const { user, profile } = useAuthStore();
   const isAdminOrSupervisor = profile?.role === 'admin' || profile?.role === 'supervisor';
 
@@ -56,29 +54,11 @@ const Billing = () => {
     e.preventDefault();
     setError(null);
     try {
-
       await updateCash(parseFloat(cashForm.opening_balance), parseFloat(cashForm.petty_cash));
-      setShowCashControl(false);
-    } catch (error) {
-      console.error('Error updating cash:', error);
-
-      const { data: { session } } = await supabase.auth.getSession();
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/cash/update`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token}`
-        },
-        body: JSON.stringify(cashForm)
-      });
-      if (!response.ok) {
-        const result = await response.json().catch(() => ({}));
-        throw new Error(result.error || result.message || 'Error al inicializar la caja');
-      }
       setShowCashControl(false);
       fetchCashStatus();
     } catch (err: any) {
-      console.error('Error updating cash:', err);
+      console.error('Error al actualizar la caja:', err);
       setError(err.message || 'Error al actualizar la caja');
     }
   };

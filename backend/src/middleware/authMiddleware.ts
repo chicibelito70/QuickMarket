@@ -27,36 +27,23 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       return res.status(401).json({ error: 'Token inválido o expirado' });
     }
 
-    // Fetch profile to get role and active status
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, is_active')
-      .eq('id', user.id)
-      .single();
-
-    if (!profile || !profile.is_active) {
-      return res.status(403).json({ error: 'Cuenta inactiva o perfil no encontrado' });
-    }
-
-    req.user = { ...user, role: profile.role };
-
-    // Fetch the user profile from DB to enforce RBAC and active status
-    const { data: profile, error: profileError } = await supabase
+    // Fetch full profile from DB to enforce RBAC and active status
+    const { data: userProfile, error: profileError } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .single();
 
-    if (profileError || !profile) {
+    if (profileError || !userProfile) {
       return res.status(403).json({ error: 'Perfil de usuario no localizado' });
     }
 
-    if (profile.is_active === false) {
+    if (userProfile.is_active === false) {
       return res.status(403).json({ error: 'Cuenta bloqueada o inactiva' });
     }
 
-    req.user = user;
-    req.profile = profile;
+    req.user = { ...user, role: userProfile.role };
+    req.profile = userProfile;
 
     next();
   } catch (err: any) {

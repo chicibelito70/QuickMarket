@@ -107,8 +107,6 @@ export const useBillingStore = create<BillingState>((set, get) => ({
 
       const apiUrl = `${getApiUrl()}/api/sales`;
 
-      const apiUrl = `${API_URL}/api/sales`;
-
       await axios.post(apiUrl, {
         items: cart.map(item => ({
           product_id: item.id,
