@@ -80,6 +80,8 @@ VITE_SUPABASE_ANON_KEY=tu_clave_anon_supabase
 ```env
 SUPABASE_URL=tu_url_supabase
 SUPABASE_SERVICE_ROLE_KEY=tu_clave_servicio_supabase
+SUPABASE_ADMIN_EMAIL=admin@quickmarket.com
+SUPABASE_ADMIN_PASSWORD=tu_clave_admin_segura
 PORT=3000
 ```
 

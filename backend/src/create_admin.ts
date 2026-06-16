@@ -15,9 +15,14 @@ if (!supabaseUrl || !supabaseServiceKey) {
 const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
 async function createAdmin() {
-  const email = 'admin@quickmarket.com'
-  const password = 'admin123456'
+  const email = process.env.SUPABASE_ADMIN_EMAIL || process.env.ADMIN_EMAIL;
+  const password = process.env.SUPABASE_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD;
   
+  if (!email || !password) {
+    console.error('Faltan variables de entorno ADMIN_EMAIL o ADMIN_PASSWORD en backend/.env');
+    process.exit(1);
+  }
+
   console.log(`Creando/Actualizando admin: ${email}...`)
   
   // 1. Intentar crear en Auth
