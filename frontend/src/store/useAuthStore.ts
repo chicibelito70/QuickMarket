@@ -6,7 +6,8 @@ interface Profile {
   id: string;
   full_name: string;
   username: string;
-  role: 'admin' | 'supervisor' | 'cashier';
+  role: 'master' | 'admin' | 'supervisor' | 'cashier';
+  tenant_id?: string | null;
   is_active: boolean;
 }
 

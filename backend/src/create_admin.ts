@@ -44,7 +44,18 @@ async function createAdmin() {
         return;
       }
       const user = usersData.users.find(u => u.email === email);
-      if (user) userId = user.id;
+      if (user) {
+        userId = user.id;
+        console.log('Actualizando contraseña del usuario existente...');
+        const { error: updateError } = await supabase.auth.admin.updateUserById(user.id, {
+          password,
+          user_metadata: { full_name: 'Administrador Principal', username: 'admin' },
+        });
+        if (updateError) {
+          console.error('Error actualizando contraseña del usuario existente:', updateError);
+          return;
+        }
+      }
     } else {
       console.error('Error en Auth:', authError);
       return;
@@ -64,7 +75,8 @@ async function createAdmin() {
       email: email,
       full_name: 'Administrador Principal', 
       username: 'admin',
-      role: 'admin',
+      role: 'master',
+      tenant_id: null,
       is_active: true
     });
 

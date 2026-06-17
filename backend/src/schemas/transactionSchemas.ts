@@ -7,6 +7,7 @@ export const saleItemSchema = z.object({
 });
 
 export const createSaleSchema = z.object({
+  tenant_id: z.string().uuid().optional(),
   items: z.array(saleItemSchema).min(1),
   subtotal: z.number().nonnegative(),
   tax: z.number().nonnegative(),
@@ -26,6 +27,7 @@ export const purchaseItemSchema = z.object({
 });
 
 export const createPurchaseSchema = z.object({
+  tenant_id: z.string().uuid().optional(),
   supplier_name: z.string().min(1),
   items: z.array(purchaseItemSchema).min(1),
   total_cost: z.number().nonnegative(),

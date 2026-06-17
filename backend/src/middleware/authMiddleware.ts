@@ -56,15 +56,19 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
 export const requireRole = (allowedRoles: string[]) => {
   return (req: Request, res: Response, next: NextFunction) => {
 
-    if (!req.user || !allowedRoles.includes(req.user.role)) {
+    const userRole = req.user?.role;
+    const profileRole = req.profile?.role;
+    const isMaster = userRole === 'master' || profileRole === 'master';
+
+    if (!req.user || (!allowedRoles.includes(userRole) && !isMaster)) {
       return res.status(403).json({ error: 'No tiene permisos para realizar esta acción' });
     }
 
-    if (!req.profile || !req.profile.role) {
+    if (!req.profile || !profileRole) {
       return res.status(403).json({ error: 'Privilegios insuficientes o no identificados' });
     }
 
-    if (!allowedRoles.includes(req.profile.role)) {
+    if (!allowedRoles.includes(profileRole) && !isMaster) {
       return res.status(403).json({ error: `Acceso denegado. Se requiere nivel de acceso superior.` });
     }
 

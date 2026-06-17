@@ -5,7 +5,7 @@ import { authenticate, requireRole } from '../middleware/authMiddleware';
 const router = Router();
 
 // All sales routes require authentication and proper role
-router.use(authenticate, requireRole(['admin', 'supervisor', 'cashier']));
+router.use(authenticate, requireRole(['admin', 'supervisor', 'cashier', 'master']));
 
 router.post('/', createSale);
 

@@ -4,7 +4,7 @@ import { useAuthStore } from '../store/useAuthStore';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  allowedRoles?: ('admin' | 'supervisor' | 'cashier')[];
+  allowedRoles?: ('master' | 'admin' | 'supervisor' | 'cashier')[];
 }
 
 export const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
@@ -28,8 +28,8 @@ export const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) 
     return <>{children}</>; // Let AppLayout show the Blocked UI
   }
 
-  // Role check
-  if (allowedRoles && profile && !allowedRoles.includes(profile.role)) {
+  // Role check (master users are allowed for all protected routes)
+  if (allowedRoles && profile && profile.role !== 'master' && !allowedRoles.includes(profile.role)) {
     console.warn(`Access denied for role: ${profile.role}. Allowed: ${allowedRoles}`);
     return <Navigate to="/" replace />;
   }

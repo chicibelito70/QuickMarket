@@ -8,11 +8,17 @@ export const getCashStatus = async (req: Request, res: Response) => {
     const today = new Date().toISOString().split('T')[0];
 
     // 1. Obtener registro de control de hoy
-    let { data: cashData, error: cashError } = await supabase
+    const tenantId = req.profile?.tenant_id;
+    let cashQuery = supabase
       .from('cash_control')
       .select('*')
-      .eq('date', today)
-      .maybeSingle();
+      .eq('date', today);
+
+    if (req.profile?.role !== 'master' && tenantId) {
+      cashQuery = cashQuery.eq('tenant_id', tenantId);
+    }
+
+    let { data: cashData, error: cashError } = await cashQuery.maybeSingle();
 
     if (cashError) throw cashError;
 
@@ -21,12 +27,18 @@ export const getCashStatus = async (req: Request, res: Response) => {
     }
 
     // 2. Sumar ÚNICAMENTE las ventas EN EFECTIVO de hoy (Ignorar Tarjeta/Transferencia)
-    const { data: salesData, error: salesError } = await supabase
+    const salesQuery = supabase
       .from('sales')
       .select('total_amount')
       .eq('payment_method', 'cash')
       .gte('created_at', `${today}T00:00:00Z`) // Comparar contra UTC para evitar desfases
       .lte('created_at', `${today}T23:59:59Z`);
+
+    if (req.profile?.role !== 'master' && tenantId) {
+      salesQuery.eq('tenant_id', tenantId);
+    }
+
+    const { data: salesData, error: salesError } = await salesQuery;
 
     if (salesError) throw salesError;
     const totalCashSales = salesData?.reduce((acc, curr) => acc + Number(curr.total_amount || 0), 0) || 0;
@@ -36,11 +48,17 @@ export const getCashStatus = async (req: Request, res: Response) => {
     let netMovements = 0;
 
     if (cashData.id) {
-      const { data: moveData, error: moveError } = await supabase
+      const movementQuery = supabase
         .from('cash_movements')
         .select('*')
         .eq('cash_control_id', cashData.id)
         .order('created_at', { ascending: false });
+
+      if (req.profile?.role !== 'master' && tenantId) {
+        movementQuery.eq('tenant_id', tenantId);
+      }
+
+      const { data: moveData, error: moveError } = await movementQuery;
 
       if (moveError) throw moveError;
       movements = moveData || [];
@@ -78,16 +96,22 @@ export const addCashMovement = async (req: Request, res: Response) => {
 
   try {
     // Asegurar que exista el registro de hoy
-    let { data: cashData } = await supabase
+    const tenantId = req.profile?.tenant_id;
+    let cashQuery = supabase
       .from('cash_control')
       .select('id')
-      .eq('date', today)
-      .maybeSingle();
+      .eq('date', today);
+
+    if (req.profile?.role !== 'master' && tenantId) {
+      cashQuery = cashQuery.eq('tenant_id', tenantId);
+    }
+
+    let { data: cashData } = await cashQuery.maybeSingle();
 
     if (!cashData) {
       const { data: newData, error: createError } = await supabase
         .from('cash_control')
-        .insert({ date: today, opening_balance: 0, petty_cash: 0 })
+        .insert({ date: today, tenant_id: tenantId, opening_balance: 0, petty_cash: 0 })
         .select()
         .single();
       
@@ -99,6 +123,7 @@ export const addCashMovement = async (req: Request, res: Response) => {
       .from('cash_movements')
       .insert({
         cash_control_id: cashData!.id,
+        tenant_id: tenantId,
         type,
         amount: parseFloat(amount),
         description
@@ -116,12 +141,14 @@ export const addCashMovement = async (req: Request, res: Response) => {
 export const updateCashSettings = async (req: Request, res: Response) => {
   const { opening_balance, petty_cash } = req.body;
   const today = new Date().toISOString().split('T')[0];
+  const tenantId = req.profile?.tenant_id;
 
   try {
     const { data, error } = await supabase
       .from('cash_control')
       .upsert({ 
         date: today,
+        tenant_id: tenantId,
         opening_balance: parseFloat(opening_balance) || 0,
         petty_cash: parseFloat(petty_cash) || 0
       })
@@ -138,29 +165,47 @@ export const updateCashSettings = async (req: Request, res: Response) => {
 export const closeShift = async (req: Request, res: Response) => {
   const { real_cash_total } = req.body;
   const today = new Date().toISOString().split('T')[0];
+  const tenantId = req.profile?.tenant_id;
 
   try {
     // 1. Obtener el estado actual para calcular la diferencia
-    const { data: cashData, error: fetchError } = await supabase
+    const cashQuery = supabase
       .from('cash_control')
       .select('*')
-      .eq('date', today)
-      .single();
+      .eq('date', today);
+
+    if (req.profile?.role !== 'master' && tenantId) {
+      cashQuery.eq('tenant_id', tenantId);
+    }
+
+    const { data: cashData, error: fetchError } = await cashQuery.single();
 
     if (fetchError || !cashData) throw new Error('No hay una caja abierta para hoy');
 
     // 2. Calcular diferencia (SOLO EFECTIVO)
-    const { data: salesData } = await supabase
+    const salesQuery = supabase
       .from('sales')
       .select('total_amount')
       .eq('payment_method', 'cash')
       .gte('created_at', `${today}T00:00:00Z`)
       .lte('created_at', `${today}T23:59:59Z`);
 
-    const { data: moveData } = await supabase
+    if (req.profile?.role !== 'master' && tenantId) {
+      salesQuery.eq('tenant_id', tenantId);
+    }
+
+    const { data: salesData } = await salesQuery;
+
+    const movementQuery = supabase
       .from('cash_movements')
       .select('amount, type')
       .eq('cash_control_id', cashData.id);
+
+    if (req.profile?.role !== 'master' && tenantId) {
+      movementQuery.eq('tenant_id', tenantId);
+    }
+
+    const { data: moveData } = await movementQuery;
 
     const totalSales = salesData?.reduce((a, s) => a + (s.total_amount || 0), 0) || 0;
     let netMoves = 0;

@@ -26,12 +26,17 @@ export const createEmployee = async (req: Request, res: Response) => {
 
     // 2. Update the profile created by the DB trigger
     // We update the 'role' which is 'cashier' by default and common fields
+    const tenantId = req.profile?.role === 'master'
+      ? req.body.tenant_id || null
+      : req.profile?.tenant_id || null;
+
     const { error: profileError } = await supabase
       .from('profiles')
       .update({ 
         full_name, 
         username: finalUsername,
         role: role || 'cashier',
+        tenant_id: tenantId,
         is_active: true
       })
       .eq('id', authUser.user.id);
@@ -67,7 +72,7 @@ export const updateEmployee = async (req: Request, res: Response) => {
   const finalUsername = username && username.trim() !== '' ? username.trim() : null;
 
   try {
-    const { error: profileError } = await supabase
+    let query = supabase
       .from('profiles')
       .update({ 
         full_name, 
@@ -77,6 +82,11 @@ export const updateEmployee = async (req: Request, res: Response) => {
       })
       .eq('id', id);
 
+    if (req.profile?.role !== 'master') {
+      query = query.eq('tenant_id', req.profile?.tenant_id);
+    }
+
+    const { error: profileError } = await query;
     if (profileError) throw profileError;
 
     // Also update auth metadata for consistency

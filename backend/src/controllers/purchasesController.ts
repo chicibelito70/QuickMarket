@@ -23,8 +23,15 @@ export const createPurchase = async (req: Request, res: Response) => {
   }));
 
   try {
-    const { data, error } = await supabase.rpc('create_purchase', {
+    const tenantId = (req.body.tenant_id as string | undefined) ?? req.profile?.tenant_id;
+
+  if (!tenantId) {
+    return res.status(400).json({ error: 'Tenant ID no está asignado para esta operación.' });
+  }
+
+  const { data, error } = await supabase.rpc('create_purchase', {
       p_user_id: userId,
+      p_tenant_id: tenantId,
       p_supplier_name: supplier_name,
       p_items: purchaseItems,
       p_total_cost: total_cost,
@@ -42,7 +49,8 @@ export const createPurchase = async (req: Request, res: Response) => {
 // Obtener el historial de compras
 export const getPurchases = async (req: Request, res: Response) => {
   try {
-    const { data, error } = await supabase
+    const tenantId = req.profile?.tenant_id;
+    const query = supabase
       .from('purchases')
       .select(`
         *,
@@ -52,6 +60,12 @@ export const getPurchases = async (req: Request, res: Response) => {
         )
       `)
       .order('created_at', { ascending: false });
+
+    if (req.profile?.role !== 'master' && tenantId) {
+      query.eq('tenant_id', tenantId);
+    }
+
+    const { data, error } = await query;
 
     if (error) throw error;
     res.json(data);
@@ -64,12 +78,19 @@ export const getPurchases = async (req: Request, res: Response) => {
 export const getProductPriceHistory = async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    const { data, error } = await supabase
+    const tenantId = req.profile?.tenant_id;
+    const query = supabase
       .from('purchase_items')
       .select('unit_cost, created_at, purchases(supplier_name)')
       .eq('product_id', id)
       .order('created_at', { ascending: true })
       .limit(20);
+
+    if (req.profile?.role !== 'master' && tenantId) {
+      query.eq('tenant_id', tenantId);
+    }
+
+    const { data, error } = await query;
 
     if (error) throw error;
 

@@ -22,8 +22,15 @@ export const createSale = async (req: Request, res: Response) => {
   }));
 
   try {
-    const { data, error } = await supabase.rpc('create_sale', {
+    const tenantId = (req.body.tenant_id as string | undefined) ?? req.profile?.tenant_id;
+
+  if (!tenantId) {
+    return res.status(400).json({ error: 'Tenant ID no está asignado para esta operación.' });
+  }
+
+  const { data, error } = await supabase.rpc('create_sale', {
       p_user_id: userId,
+      p_tenant_id: tenantId,
       p_items: saleItems,
       p_subtotal: subtotal,
       p_tax_amount: tax,

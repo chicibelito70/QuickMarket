@@ -23,24 +23,12 @@ const Login = () => {
     setError(null);
 
     try {
-      let emailToUse = identifier;
-
-      // If it doesn't look like an email, it's likely a username
       if (!identifier.includes('@')) {
-        const { data, error: profileError } = await supabase
-          .from('profiles')
-          .select('email')
-          .eq('username', identifier)
-          .maybeSingle();
-
-        if (profileError || !data) {
-          throw new Error('Usuario no encontrado. Verifica tu nombre de usuario o usa tu correo.');
-        }
-        emailToUse = data.email;
+        throw new Error('Ingresa tu correo electrónico para iniciar sesión.');
       }
 
       const { error: authError } = await supabase.auth.signInWithPassword({
-        email: emailToUse,
+        email: identifier,
         password,
       });
 
@@ -95,16 +83,16 @@ const Login = () => {
 
         <form onSubmit={handleLogin} className="flex flex-col gap-5">
           <div className="space-y-2">
-            <label className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest ml-1">Usuario o Correo</label>
+            <label className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest ml-1">Correo electrónico</label>
             <div className="relative">
-              <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
               <input 
-                type="text" 
+                type="email" 
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 className="w-full pl-12 pr-4 py-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all font-bold placeholder:text-slate-300"
-                placeholder="usuario123 o correo@mail.com"
+                placeholder="correo@mail.com"
               />
             </div>
           </div>

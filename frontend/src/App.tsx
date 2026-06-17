@@ -97,16 +97,16 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
           <SidebarItem icon={LayoutDashboard} label="Dashboard" href="/" onClick={toggleMobileMenu} />
           <SidebarItem icon={ShoppingCart} label="Facturación" href="/billing" onClick={toggleMobileMenu} />
           <SidebarItem icon={Banknote} label="Caja" href="/cash" onClick={toggleMobileMenu} />
-          {(role === 'admin' || role === 'supervisor') && (
+          {(role === 'master' || role === 'admin' || role === 'supervisor') && (
             <>
               <SidebarItem icon={Package} label="Inventario" href="/inventory" onClick={toggleMobileMenu} />
               <SidebarItem icon={Truck} label="Compras" href="/purchases" onClick={toggleMobileMenu} />
             </>
           )}
-          {role === 'admin' && (
+          {(role === 'master' || role === 'admin') && (
             <SidebarItem icon={Users} label="Empleados" href="/employees" onClick={toggleMobileMenu} />
           )}
-          {(role === 'admin' || role === 'supervisor') && (
+          {(role === 'master' || role === 'admin' || role === 'supervisor') && (
             <SidebarItem icon={FileText} label="Reportes" href="/reports" onClick={toggleMobileMenu} />
           )}
         </nav>
@@ -147,18 +147,18 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
           <SidebarItem icon={ShoppingCart} label="Facturación" href="/billing" />
           <SidebarItem icon={Banknote} label="Caja" href="/cash" />
           
-          {(role === 'admin' || role === 'supervisor') && (
+          {(role === 'master' || role === 'admin' || role === 'supervisor') && (
             <>
               <SidebarItem icon={Package} label="Inventario" href="/inventory" />
               <SidebarItem icon={Truck} label="Compras" href="/purchases" />
             </>
           )}
 
-          {role === 'admin' && (
+          {(role === 'master' || role === 'admin') && (
             <SidebarItem icon={Users} label="Empleados" href="/employees" />
           )}
 
-          {(role === 'admin' || role === 'supervisor') && (
+          {(role === 'master' || role === 'admin' || role === 'supervisor') && (
             <SidebarItem icon={FileText} label="Reportes" href="/reports" />
           )}
         </nav>
