@@ -30,13 +30,12 @@ export type CartProductInput = Pick<Product, 'id' | 'name' | 'sku'> & {
 
 /** En éxito, `totals` son los montos que registró el servidor (los del ticket). */
 export type CompleteSaleResult =
-  | { success: true; saleId: string; totals: SaleTotals }
+  | { success: true; saleId: string; ncf: string; totals: SaleTotals }
   | { success: false; error: string };
 
-/** Datos del comprobante (DGII). Si no se indican, la venta es un ticket normal. */
+/** Datos del comprobante (DGII). Si no se indican, la venta es un ticket normal. El NCF lo asigna el servidor. */
 export interface SaleInvoiceOptions {
   invoiceType?: InvoiceType;
-  ncf?: string;
   customer?: SaleCustomer;
 }
 
@@ -148,15 +147,14 @@ export const useBillingStore = create<BillingState>((set, get) => ({
       items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
       payment_method: paymentMethod,
       invoice_type: invoice.invoiceType ?? 'normal',
-      ...(invoice.ncf ? { ncf: invoice.ncf } : {}),
       ...(customerName ? { customer_name: customerName } : {}),
       ...(customerRnc ? { customer_rnc: customerRnc } : {}),
     };
 
     try {
-      const { saleId, subtotal, tax, total } = await createSale(payload);
+      const { saleId, ncf, subtotal, tax, total } = await createSale(payload);
       clearCart();
-      return { success: true, saleId, totals: { subtotal, tax, total } };
+      return { success: true, saleId, ncf, totals: { subtotal, tax, total } };
     } catch (error) {
       console.error('Error completing sale:', error);
       return { success: false, error: getErrorMessage(error, 'Error inesperado al procesar la venta') };

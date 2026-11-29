@@ -37,7 +37,13 @@ termina con código 1 y lista qué variable falla (sin mostrar su valor).
 datos del comprobante. Los precios se leen de `products` y `services/saleCalculator.ts`
 calcula subtotal, ITBIS (`TAX_RATE`, 18 % por defecto, redondeado por línea) y total.
 Cualquier `price`, `subtotal`, `tax` o `total` que envíe el cliente se ignora.
-La respuesta incluye los montos registrados para imprimir el ticket.
+Cada línea usa el ITBIS de su producto (`products.tax_rate`).
+
+La función SQL `create_sale` valida el stock, asigna el NCF consecutivo según el tipo de
+comprobante (`T-…`, `B01…`, `B02…`), registra la venta y descuenta el inventario en una sola
+transacción. Solo `service_role` puede ejecutarla, así que las ventas pasan siempre por este endpoint.
+
+La respuesta incluye `saleId`, `ncf` y los montos registrados para imprimir el ticket.
 
 ## Autenticación
 

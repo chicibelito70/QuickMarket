@@ -13,7 +13,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { toast } from '../store/useToastStore';
 import { findProductBySku, searchProducts } from '../services/products';
 import { generateInvoicePDF } from '../utils/invoiceGenerator';
-import { calculatePayment, generateMockNcf, validateInvoiceCustomer } from '../utils/invoiceHelpers';
+import { calculatePayment, validateInvoiceCustomer } from '../utils/invoiceHelpers';
 import { commonTaxRate } from '../utils/taxLabel';
 import type { InvoiceType, PaymentMethod, Product } from '../types';
 
@@ -148,10 +148,9 @@ const Billing = () => {
 
     // Guardar el carrito antes de que se vacíe
     const currentCart = [...cart];
-    const ncf = generateMockNcf(invoiceType);
     const customer = { name: customerName.trim() || undefined, rnc: customerRnc.trim() || undefined };
 
-    const result = await completeSale(paymentMethod, { invoiceType, ncf, customer });
+    const result = await completeSale(paymentMethod, { invoiceType, customer });
 
     if (!result.success) {
       setError(result.error);
@@ -170,7 +169,7 @@ const Billing = () => {
         saleId: result.saleId,
         paymentMethod,
         invoiceType,
-        ncf,
+        ncf: result.ncf,
         received,
         change,
         customer,

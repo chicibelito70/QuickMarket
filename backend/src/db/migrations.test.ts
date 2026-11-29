@@ -139,8 +139,8 @@ describe('migraciones de Supabase', () => {
     });
 
     const sell = (quantity: number) =>
-      db.query<{ create_sale: string }>(
-        `SELECT create_sale($1, $2::jsonb, 10, 1.8, 11.8, 'cash', NULL, 'normal', 'Venta Mostrador', NULL)`,
+      db.query<{ sale_id: string }>(
+        `SELECT * FROM create_sale($1, $2::jsonb, 10, 1.8, 11.8, 'cash', 'normal', 'Venta Mostrador', NULL)`,
         [userId, JSON.stringify([{ product_id: productId, quantity, unit_price: 2.1, total_price: 2.1 * quantity }])],
       );
     const stock = async () => (await db.query<{ stock: number }>('SELECT stock FROM products WHERE id = $1', [productId])).rows[0].stock;
@@ -148,7 +148,7 @@ describe('migraciones de Supabase', () => {
 
     it('registra la venta y descuenta el stock', async () => {
       const { rows } = await sell(3);
-      expect(rows[0].create_sale).toMatch(/^[0-9a-f-]{36}$/);
+      expect(rows[0].sale_id).toMatch(/^[0-9a-f-]{36}$/);
       expect(await stock()).toBe(5);
     });
 

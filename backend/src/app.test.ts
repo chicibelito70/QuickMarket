@@ -141,7 +141,7 @@ describe('app', () => {
 
     it('ignora el precio y los totales del cliente y usa el precio de la base de datos', async () => {
       authAs('cashier', { tables: PRICES });
-      supabase.rpc.mockResolvedValue({ data: 'sale-1', error: null });
+      supabase.rpc.mockResolvedValue({ data: [{ sale_id: 'sale-1', ncf: 'T-00000001', sequence_number: 1 }], error: null });
 
       const res = await request(app).post('/api/sales').set(BEARER).send({
         items: [{ product_id: PRODUCT_ID, quantity: 2, price: 0 }],
@@ -165,7 +165,7 @@ describe('app', () => {
         { id: PRODUCT_ID, price: '10.00', tax_rate: '0.1600' },
         { id: EXEMPT_ID, price: '5.00', tax_rate: '0.0000' },
       ], error: null } } });
-      supabase.rpc.mockResolvedValue({ data: 'sale-3', error: null });
+      supabase.rpc.mockResolvedValue({ data: [{ sale_id: 'sale-3', ncf: 'T-00000001', sequence_number: 1 }], error: null });
 
       const res = await request(app).post('/api/sales').set(BEARER).send({
         items: [{ product_id: PRODUCT_ID, quantity: 1 }, { product_id: EXEMPT_ID, quantity: 2 }],
@@ -175,9 +175,38 @@ describe('app', () => {
       expect(rpcArgs()).toMatchObject({ p_subtotal: 20, p_tax_amount: 1.6, p_total_amount: 21.6 });
     });
 
+    it('devuelve el NCF que asignó la base de datos e ignora el que manda el cliente', async () => {
+      authAs('cashier', { tables: PRICES });
+      supabase.rpc.mockResolvedValue({ data: [{ sale_id: 'sale-9', ncf: 'B0100000042', sequence_number: 42 }], error: null });
+
+      const res = await request(app).post('/api/sales').set(BEARER).send({
+        items: [{ product_id: PRODUCT_ID, quantity: 1 }],
+        invoice_type: 'fiscal', customer_name: 'Ferretería Sol', customer_rnc: '101000001',
+        ncf: 'B0199999999',
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ saleId: 'sale-9', ncf: 'B0100000042', invoiceType: 'fiscal' });
+      expect(rpcArgs()).not.toHaveProperty('p_ncf');
+      expect(rpcArgs()).toMatchObject({ p_invoice_type: 'fiscal', p_customer_rnc: '101000001' });
+    });
+
+    it('responde 409 si se agotaron los comprobantes autorizados', async () => {
+      authAs('cashier', { tables: PRICES });
+      supabase.rpc.mockResolvedValue({ data: null, error: { code: 'P0001', message: 'Se agotaron los comprobantes autorizados para B01' } });
+
+      const res = await request(app).post('/api/sales').set(BEARER).send({
+        items: [{ product_id: PRODUCT_ID, quantity: 1 }],
+        invoice_type: 'fiscal', customer_name: 'Sol', customer_rnc: '101',
+      });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Se agotaron los comprobantes autorizados para B01');
+    });
+
     it('junta las líneas repetidas del mismo producto', async () => {
       authAs('cashier', { tables: PRICES });
-      supabase.rpc.mockResolvedValue({ data: 'sale-2', error: null });
+      supabase.rpc.mockResolvedValue({ data: [{ sale_id: 'sale-2', ncf: 'T-00000001', sequence_number: 1 }], error: null });
 
       await request(app).post('/api/sales').set(BEARER).send({
         items: [{ product_id: PRODUCT_ID, quantity: 1 }, { product_id: PRODUCT_ID, quantity: 2 }],
@@ -220,7 +249,7 @@ describe('app', () => {
 
     it('registra la venta con el usuario del token y responde 201', async () => {
       const userId = authAs('cashier', { tables: PRICES });
-      supabase.rpc.mockResolvedValue({ data: 'sale-1', error: null });
+      supabase.rpc.mockResolvedValue({ data: [{ sale_id: 'sale-1', ncf: 'T-00000001', sequence_number: 1 }], error: null });
 
       const res = await request(app).post('/api/sales').set(BEARER).send(body);
 

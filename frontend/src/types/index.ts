@@ -66,7 +66,6 @@ export interface CreateSalePayload {
   items: { product_id: string; quantity: number }[];
   payment_method: PaymentMethod;
   invoice_type?: InvoiceType;
-  ncf?: string;
   customer_name?: string;
   customer_rnc?: string;
 }

@@ -7,7 +7,9 @@
 | `20261129000000_baseline.sql` | Esquema que ya usaba la app: perfiles, productos, ventas, compras, **caja** (antes no estaba en ningún script), funciones `create_sale` / `create_purchase` y políticas RLS. |
 | `20261129000100_categories_tax_audit.sql` | Tarea 6: `products.category_id` (FK a `categories`), `products.tax_rate`, columnas `created_by` / `updated_at`, un registro de caja por día y restricciones (precio y stock no negativos, ITBIS entre 0 y 1). |
 
-Las dos son idempotentes y **no borran datos**: se pueden aplicar sobre una base nueva o sobre
+| `20261129000200_atomic_sale_sequences.sql` | Tarea 7: `invoice_sequences` y NCF consecutivo asignado por `create_sale` en la misma transacción; solo el backend (`service_role`) puede ejecutar `create_sale` y `create_purchase`; se quita el INSERT directo en `sales` y `sale_items`. |
+
+Todas son idempotentes y **no borran datos**: se pueden aplicar sobre una base nueva o sobre
 la base actual de producción, y volver a ejecutar sin errores.
 
 ### Categorías
@@ -24,6 +26,29 @@ la base actual de producción, y volver a ejecutar sin errores.
 `products.tax_rate` es una fracción (0.18 = 18 %, 0.16 reducida, 0 exento), con 0.18 por defecto.
 El backend lo usa al calcular cada línea de la venta; `TAX_RATE` solo se usa si un producto no tiene tasa.
 
+### NCF y folios (tarea 7)
+
+`create_sale` toma el siguiente número de `invoice_sequences` con bloqueo de fila, dentro de la
+misma transacción que la venta. Si la venta falla (por ejemplo, sin stock), se revierte todo y
+el número no se consume: no quedan huecos ni repetidos.
+
+| `code` | Tipo | Formato |
+|---|---|---|
+| `T` | Ticket normal (no fiscal) | `T-00000001` |
+| `B01` | Crédito fiscal | `B0100000001` |
+| `B02` | Consumidor final | `B0200000001` |
+
+Antes de emitir comprobantes reales, configura el rango que autorizó la DGII:
+
+```sql
+UPDATE invoice_sequences
+SET next_number = 1, max_number = 500, valid_until = '2027-12-31'
+WHERE code = 'B01';
+```
+
+Cuando se agota `max_number` o pasa `valid_until`, la venta se rechaza con un 409 y un mensaje claro.
+Las ventas anteriores conservan el NCF provisional que generaba el navegador (`sequence_code` en NULL).
+
 ## Cómo aplicarlas
 
 **Desarrollo local** (requiere [Supabase CLI](https://supabase.com/docs/guides/cli) y Docker):
@@ -36,8 +61,10 @@ supabase db reset     # aplica migraciones + seed.sql
 **Proyecto existente**: con `supabase link --project-ref <ref>` y `supabase db push`, o pegando
 cada archivo, en orden, en el SQL Editor del dashboard.
 
-> ⚠️ Aplica las migraciones **antes** de desplegar el backend de esta rama: el cálculo de ventas
-> lee `products.tax_rate`.
+> ⚠️ **Orden de despliegue.** La migración de la tarea 7 cambia la firma de `create_sale`:
+> aplícala y despliega el backend nuevo **juntos** (en la misma ventana). Con la migración nueva y el
+> backend anterior, o al revés, las ventas fallan. El backend nuevo también lee `products.tax_rate`
+> (tarea 6).
 >
 > Si la migración avisa `Hay categorías duplicadas` o `Hay varios registros de caja para un
 > mismo día`, unifica esas filas y vuelve a aplicarla para que se cree el índice único.
