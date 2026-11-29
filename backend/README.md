@@ -1,6 +1,6 @@
 # QuickMarket Backend
 
-API Express con TypeScript para las operaciones que requieren privilegios (ventas y empleados).
+API Express con TypeScript para las operaciones que requieren privilegios: ventas, compras, caja y empleados.
 
 ## Configuración
 
@@ -17,6 +17,8 @@ termina con código 1 y lista qué variable falla (sin mostrar su valor).
 | `npm test` | Pruebas (Vitest + supertest, con Supabase simulado) |
 | `npm run lint` | ESLint, sin advertencias permitidas |
 | `npm run typecheck` | Revisión de tipos incluyendo las pruebas |
+| `npm run create-admin` | Crea o actualiza el administrador (`SUPABASE_ADMIN_EMAIL` / `SUPABASE_ADMIN_PASSWORD`) |
+| `npm run list-profiles` | Lista los perfiles con su rol y estado |
 
 ## Logs y errores
 
@@ -24,14 +26,36 @@ termina con código 1 y lista qué variable falla (sin mostrar su valor).
 - Cada petición recibe un id de correlación, que se devuelve en la cabecera `X-Request-Id`.
   Si el cliente envía un `X-Request-Id` válido, se reutiliza.
 - Todos los errores pasan por `middleware/errorHandler.ts` y responden `{ "error": "...", "requestId": "..." }`.
-  - Los errores esperados (`HttpError`: 400, 401, 404, 409) devuelven su mensaje.
+  - Los errores esperados (`HttpError`: 400, 401, 403, 404, 409) devuelven su mensaje.
+  - Los errores de validación (400) incluyen `details: [{ path, message }]`.
+  - Los `RAISE EXCEPTION` de las funciones SQL (`create_sale`, `create_purchase`) responden 409 con su mensaje.
   - Cualquier otro error responde 500 con `Error interno del servidor`; el detalle solo queda en el log.
+
+## Cálculo de ventas
+
+`POST /api/sales` recibe solo `items: [{ product_id, quantity }]`, el método de pago y los
+datos del comprobante. Los precios se leen de `products` y `services/saleCalculator.ts`
+calcula subtotal, ITBIS (`TAX_RATE`, 18 % por defecto, redondeado por línea) y total.
+Cualquier `price`, `subtotal`, `tax` o `total` que envíe el cliente se ignora.
+La respuesta incluye los montos registrados para imprimir el ticket.
+
+## Autenticación
+
+`authenticate` valida el Bearer token, carga el perfil y rechaza cuentas sin perfil o inactivas (403).
+`requireRole([...])` limita la ruta a los roles indicados.
 
 ## Endpoints
 
-| Método | Ruta | Auth |
+| Método | Ruta | Roles |
 |---|---|---|
-| GET | `/health` | No |
-| POST | `/api/sales` | Bearer token |
-| POST | `/api/employees` | ⚠️ Pendiente (tarea 9) |
-| PATCH | `/api/employees/:id` | ⚠️ Pendiente (tarea 9) |
+| GET | `/health` | Público |
+| POST | `/api/sales` | admin, supervisor, cashier |
+| POST | `/api/employees` | admin |
+| PATCH | `/api/employees/:id` | admin |
+| GET | `/api/cash/status` | admin, supervisor, cashier |
+| POST | `/api/cash/update` | admin, supervisor |
+| POST | `/api/cash/move` | admin, supervisor |
+| POST | `/api/cash/close-shift` | admin, supervisor, cashier |
+| GET | `/api/purchases` | admin, supervisor |
+| POST | `/api/purchases` | admin, supervisor |
+| GET | `/api/purchases/product/:id/history` | admin, supervisor |

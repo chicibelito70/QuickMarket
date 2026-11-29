@@ -3,24 +3,9 @@ import { getErrorMessage } from '../lib/errors';
 import { TAX_RATE } from '../lib/tax';
 import { createSale } from '../services/sales';
 import { calculateTotals, SaleTotals } from '../utils/saleTotals';
-import type { CreateSalePayload, PaymentMethod, Product } from '../types';
+import type { CreateSalePayload, InvoiceType, PaymentMethod, Product, SaleCustomer } from '../types';
 
 export type { PaymentMethod } from '../types';
-import axios from 'axios';
-import { supabase } from '../lib/supabase';
-import { useAuthStore } from './useAuthStore';
-
-
-const getApiUrl = () => {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
-  const protocol = window.location.protocol;
-  const hostname = window.location.hostname;
-  return `${protocol}//${hostname}:3000`;
-};
-
-const API_URL = import.meta.env.VITE_API_URL || 
-  `${window.location.protocol}//${window.location.hostname}:3000`;
-
 
 /** Producto dentro del carrito. */
 export interface CartItem {
@@ -40,7 +25,17 @@ export type CartProductInput = Pick<Product, 'id' | 'name' | 'sku'> & {
   barcode?: string;
 };
 
-export type CompleteSaleResult = { success: true } | { success: false; error: string };
+/** En éxito, `totals` son los montos que registró el servidor (los del ticket). */
+export type CompleteSaleResult =
+  | { success: true; saleId: string; totals: SaleTotals }
+  | { success: false; error: string };
+
+/** Datos del comprobante (DGII). Si no se indican, la venta es un ticket normal. */
+export interface SaleInvoiceOptions {
+  invoiceType?: InvoiceType;
+  ncf?: string;
+  customer?: SaleCustomer;
+}
 
 interface BillingState {
   cart: CartItem[];
@@ -54,8 +49,7 @@ interface BillingState {
   getSubtotal: () => number;
   getTax: () => number;
   getTotal: () => number;
-  completeSale: (paymentMethod: PaymentMethod) => Promise<CompleteSaleResult>;
-  completeSale: (paymentMethod: string, ncf?: string, invoiceType?: string, customerName?: string, customerRnc?: string) => Promise<{ success: boolean; error?: string }>;
+  completeSale: (paymentMethod: PaymentMethod, invoice?: SaleInvoiceOptions) => Promise<CompleteSaleResult>;
 }
 
 const toNumber = (value: number | string): number =>
@@ -135,75 +129,33 @@ export const useBillingStore = create<BillingState>((set, get) => ({
   getTax: () => get().getTotals().tax,
   getTotal: () => get().getTotals().total,
 
-  completeSale: async (paymentMethod) => {
-    const { cart, getTotals, clearCart } = get();
+  completeSale: async (paymentMethod, invoice = {}) => {
+    const { cart, clearCart } = get();
     if (cart.length === 0) {
       return { success: false, error: 'El carrito está vacío' };
     }
 
     set({ isProcessing: true });
-    const totals = getTotals();
+    const customerName = invoice.customer?.name?.trim();
+    const customerRnc = invoice.customer?.rnc?.trim();
     const payload: CreateSalePayload = {
-      items: cart.map(item => ({
-        product_id: item.id,
-        quantity: item.quantity,
-        price: item.price,
-      })),
-      subtotal: totals.subtotal,
-      tax: totals.tax,
-      total: totals.total,
+      items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
       payment_method: paymentMethod,
+      invoice_type: invoice.invoiceType ?? 'normal',
+      ...(invoice.ncf ? { ncf: invoice.ncf } : {}),
+      ...(customerName ? { customer_name: customerName } : {}),
+      ...(customerRnc ? { customer_rnc: customerRnc } : {}),
     };
-  getSubtotal: () => get().cart.reduce((acc, item) => acc + (item.price * (item.quantity || 0)), 0),
-  
-  getTax: () => get().getSubtotal() * 0.18,
-  getTotal: () => get().getSubtotal() + get().getTax(),
-
-  completeSale: async (paymentMethod: string, ncf?: string, invoiceType?: string, customerName?: string, customerRnc?: string) => {
-    const { cart, getTotal, getTax, getSubtotal, clearCart } = get();
-    const { session } = useAuthStore.getState();
-    
-    set({ isProcessing: true });
-    
-    try {
-
-      const apiUrl = `${getApiUrl()}/api/sales`;
-
-      await axios.post(apiUrl, {
-        items: cart.map(item => ({
-          product_id: item.id,
-          name: item.name,
-          price: item.price,
-          quantity: item.quantity
-        })),
-        subtotal: getSubtotal(),
-        tax: getTax(),
-        total: getTotal(),
-        payment_method: paymentMethod,
-        ncf,
-        invoice_type: invoiceType,
-        customer_name: customerName,
-        customer_rnc: customerRnc
-      }, {
-        headers: {
-          Authorization: `Bearer ${session?.access_token}`
-        }
-      });
 
     try {
-      await createSale(payload);
+      const { saleId, subtotal, tax, total } = await createSale(payload);
       clearCart();
-      return { success: true };
+      return { success: true, saleId, totals: { subtotal, tax, total } };
     } catch (error) {
       console.error('Error completing sale:', error);
       return { success: false, error: getErrorMessage(error, 'Error inesperado al procesar la venta') };
-      return { 
-        success: false, 
-        error: error.response?.data?.message || error.response?.data?.error || 'Error de conexión con el servidor'
-      };
     } finally {
       set({ isProcessing: false });
     }
   }
-
 }));

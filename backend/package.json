@@ -10,8 +10,9 @@
     "lint": "eslint . --ext .ts --max-warnings 0",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
-    "test:watch": "vitest"
-    "create-admin": "ts-node-dev --transpile-only src/create_admin.ts"
+    "test:watch": "vitest",
+    "create-admin": "ts-node-dev --transpile-only src/create_admin.ts",
+    "list-profiles": "ts-node-dev --transpile-only src/list_profiles.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.7",

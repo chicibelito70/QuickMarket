@@ -1,127 +1,71 @@
 import type { Request, Response } from 'express';
 import { supabase } from '../lib/supabase';
-import { badRequest, notFound } from '../lib/httpError';
+import { notFound, unauthorized } from '../lib/httpError';
+import { mapBusinessError } from '../lib/dbErrors';
+import { parseInput } from '../lib/validation';
+import { getTaxRate } from '../config/tax';
 import { createSaleSchema } from '../schemas/transactionSchemas';
-import { handleError, validationError } from '../utils/apiHelpers';
+import { calculateSaleTotals, mergeLines, type PricedLine } from '../services/saleCalculator';
 
-interface SaleItemInput {
-  product_id: string;
-  quantity: number;
-  price: number;
+interface ProductPriceRow {
+  id: string;
+  price: number | string;
 }
+
+/** Lee el precio actual de cada producto. Lanza 404 si alguno no existe. */
+const loadPrices = async (productIds: string[]): Promise<Map<string, number>> => {
+  const { data, error } = await supabase.from('products').select('id, price').in('id', productIds);
+  if (error) throw error;
+
+  const prices = new Map(((data ?? []) as ProductPriceRow[]).map(p => [p.id, Number(p.price)]));
+  const missing = productIds.find(id => !prices.has(id));
+  if (missing) throw notFound(`Producto no encontrado: ${missing}`);
+  return prices;
+};
 
 /**
  * Registra una venta.
- * Nota: la validación del cuerpo, el cálculo de totales en el servidor (tarea 5)
- * y la transacción atómica (tarea 7) todavía están pendientes.
+ *
+ * El cliente solo indica qué productos y cuántos. El servidor lee los precios de la
+ * base de datos y calcula subtotal, impuesto y total; los montos del cuerpo se ignoran.
+ * La función SQL `create_sale` valida el stock, inserta la venta y sus líneas y
+ * descuenta el inventario en una sola transacción.
  */
 export const createSale = async (req: Request, res: Response) => {
-  const { items, subtotal, tax, total, payment_method } = req.body as {
-    items?: SaleItemInput[];
-    subtotal?: number;
-    tax?: number;
-    total?: number;
-    payment_method?: string;
-  };
+  const input = parseInput(createSaleSchema, req.body);
+
   const userId = req.user?.id;
+  if (!userId) throw unauthorized('Usuario no autenticado.');
 
-  if (!Array.isArray(items) || items.length === 0) {
-    throw badRequest('El carrito está vacío');
-  }
+  const lines = mergeLines(input.items.map(({ product_id, quantity }) => ({ product_id, quantity })));
+  const prices = await loadPrices(lines.map(l => l.product_id));
+  const priced: PricedLine[] = lines.map(l => ({ ...l, unit_price: prices.get(l.product_id)! }));
+  const totals = calculateSaleTotals(priced, getTaxRate());
 
-  // 1. Verificar stock de todos los productos
-  for (const item of items) {
-    const { data: product, error } = await supabase
-      .from('products')
-      .select('name, stock')
-      .eq('id', item.product_id)
-      .maybeSingle();
+  const { data, error } = await supabase.rpc('create_sale', {
+    p_user_id: userId,
+    p_items: totals.items.map(({ product_id, quantity, unit_price, total_price }) => ({
+      product_id, quantity, unit_price, total_price,
+    })),
+    p_subtotal: totals.subtotal,
+    p_tax_amount: totals.tax,
+    p_total_amount: totals.total,
+    p_payment_method: input.payment_method,
+    p_ncf: input.ncf ?? null,
+    p_invoice_type: input.invoice_type,
+    p_customer_name: input.customer_name,
+    p_customer_rnc: input.customer_rnc ?? null,
+  });
 
-    if (error) throw error;
-    if (!product) throw notFound(`Producto no encontrado: ${item.product_id}`);
-    if (product.stock < item.quantity) {
-      throw badRequest(`Stock insuficiente para: ${product.name}. Disponible: ${product.stock}`);
-    }
-  }
+  if (error) throw mapBusinessError(error);
 
-  // 2. Cabecera de la venta
-  const { data: saleData, error: saleError } = await supabase
-    .from('sales')
-    .insert({
-      user_id: userId,
-      subtotal: subtotal ?? (Number(total) - Number(tax)),
-      tax_amount: tax,
-      total_amount: total,
-      payment_method: payment_method || 'cash'
-    })
-    .select()
-    .single();
-
-  if (saleError) throw saleError;
-
-  // 3. Líneas de la venta
-  const saleItems = items.map(item => ({
-    sale_id: saleData.id,
-    product_id: item.product_id,
-    quantity: item.quantity,
-    unit_price: item.price,
-    total_price: item.price * item.quantity
-  }));
-
-  const { error: itemsError } = await supabase.from('sale_items').insert(saleItems);
-  if (itemsError) throw itemsError;
-
-  // 4. Descontar stock
-  for (const item of items) {
-    const { data: product, error: readError } = await supabase
-      .from('products')
-      .select('stock')
-      .eq('id', item.product_id)
-      .single();
-    if (readError) throw readError;
-
-    const { error: updateError } = await supabase
-      .from('products')
-      .update({ stock: product.stock - item.quantity })
-      .eq('id', item.product_id);
-    if (updateError) throw updateError;
-  const parsed = createSaleSchema.safeParse(req.body);
-  if (!parsed.success) return validationError(res, parsed.error);
-
-  const { items, subtotal, tax, total, payment_method, ncf, invoice_type, customer_name, customer_rnc } = parsed.data;
-  const userId = req.user?.id;
-
-  if (!userId) {
-    return res.status(401).json({ error: 'Usuario no autenticado.' });
-  }
-
-  const saleItems = items.map((item) => ({
-    product_id: item.product_id,
-    quantity: item.quantity,
-    unit_price: item.price,
-    total_price: parseFloat((item.price * item.quantity).toFixed(2)),
-  }));
-
-  try {
-    const { data, error } = await supabase.rpc('create_sale', {
-      p_user_id: userId,
-      p_items: saleItems,
-      p_subtotal: subtotal,
-      p_tax_amount: tax,
-      p_total_amount: total,
-      p_payment_method: payment_method,
-      p_ncf: ncf ?? null,
-      p_invoice_type: invoice_type,
-      p_customer_name: customer_name,
-      p_customer_rnc: customer_rnc ?? null,
-    });
-
-    if (error) throw error;
-
-    res.status(201).json({ message: 'Sale completed successfully', saleId: data });
-  } catch (error: unknown) {
-    return handleError(res, error);
-  }
-
-  res.status(201).json({ message: 'Sale completed successfully', saleId: saleData.id });
+  // Se devuelven los montos calculados para que el ticket muestre exactamente lo registrado.
+  res.status(201).json({
+    message: 'Sale completed successfully',
+    saleId: data,
+    subtotal: totals.subtotal,
+    tax: totals.tax,
+    total: totals.total,
+    items: totals.items,
+  });
 };

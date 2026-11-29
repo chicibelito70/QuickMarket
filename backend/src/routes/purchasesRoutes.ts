@@ -1,14 +1,15 @@
 import { Router } from 'express';
 import { getPurchases, createPurchase, getProductPriceHistory } from '../controllers/purchasesController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
+import { asyncHandler } from '../middleware/asyncHandler';
 
 const router = Router();
 
-// Secure all routes for admin and supervisor
+// Compras: solo admin y supervisor
 router.use(authenticate, requireRole(['admin', 'supervisor']));
 
-router.get('/', getPurchases);
-router.post('/', createPurchase);
-router.get('/product/:id/history', getProductPriceHistory);
+router.get('/', asyncHandler(getPurchases));
+router.post('/', asyncHandler(createPurchase));
+router.get('/product/:id/history', asyncHandler(getProductPriceHistory));
 
 export default router;

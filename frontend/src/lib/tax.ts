@@ -1,4 +1,5 @@
-export const DEFAULT_TAX_RATE = 0.15;
+/** ITBIS de República Dominicana (18 %), la tasa que usa develop. */
+export const DEFAULT_TAX_RATE = 0.18;
 
 /**
  * Convierte VITE_TAX_RATE (fracción entre 0 y 1, por ejemplo "0.15") en número.

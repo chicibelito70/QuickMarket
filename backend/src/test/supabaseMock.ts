@@ -6,7 +6,7 @@ export interface QueryResult {
 }
 
 const CHAIN_METHODS = [
-  'select', 'insert', 'update', 'delete', 'eq', 'order', 'limit', 'single', 'maybeSingle',
+  'select', 'insert', 'update', 'upsert', 'delete', 'eq', 'gte', 'lte', 'in', 'order', 'limit', 'single', 'maybeSingle',
 ] as const;
 
 /** Query builder falso: cada método se encadena y `await` resuelve con `result`. */
@@ -23,6 +23,7 @@ export const createQuery = (result: QueryResult) => {
 /** Cliente de Supabase falso con las funciones que usa el backend. */
 export const createSupabaseMock = () => ({
   from: vi.fn(),
+  rpc: vi.fn(),
   auth: {
     getUser: vi.fn(),
     admin: {

@@ -18,6 +18,19 @@ describe('getErrorMessage', () => {
       .toBe('Token inválido o expirado');
   });
 
+  it('agrega el primer detalle de validación con el nombre del campo en español', () => {
+    const err = axiosErrorWith(400, {
+      error: 'Validación de entrada inválida',
+      details: [{ path: 'password', message: 'debe tener al menos 8 caracteres' }, { path: 'email', message: 'correo inválido' }],
+    });
+    expect(getErrorMessage(err)).toBe('Validación de entrada inválida: contraseña: debe tener al menos 8 caracteres');
+  });
+
+  it('usa la ruta tal cual si el campo no tiene nombre conocido', () => {
+    const err = axiosErrorWith(400, { error: 'Validación de entrada inválida', details: [{ path: 'items.0.quantity', message: 'debe ser mayor que 0' }] });
+    expect(getErrorMessage(err)).toBe('Validación de entrada inválida: productos: debe ser mayor que 0');
+  });
+
   it('usa el código de estado si la respuesta no trae mensaje', () => {
     expect(getErrorMessage(axiosErrorWith(502, '<html>Bad gateway</html>'))).toBe('Error del servidor (502)');
   });

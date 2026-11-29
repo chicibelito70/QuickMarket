@@ -26,7 +26,7 @@ describe('CheckoutSummary', () => {
   it('muestra subtotal, impuesto con su tasa y total', () => {
     renderSummary();
     expect(screen.getByText('$5.10')).toBeInTheDocument();
-    expect(screen.getByText('Impuestos (15%)')).toBeInTheDocument();
+    expect(screen.getByText('ITBIS (15%)')).toBeInTheDocument();
     expect(screen.getByText('$0.77')).toBeInTheDocument();
     expect(screen.getByText('$5.87')).toBeInTheDocument();
   });
@@ -57,9 +57,9 @@ describe('CheckoutSummary', () => {
     expect(screen.getByRole('button', { name: 'Procesando...' })).toBeDisabled();
   });
 
-  it('muestra el aviso de venta exitosa con la ruta del PDF', () => {
-    renderSummary({ success: true, invoiceInfo: { folder: 'Facturas/2026-11-28', fileName: 'Factura_INV-1.pdf' } });
+  it('muestra el aviso de venta exitosa con el nombre del PDF', () => {
+    renderSummary({ success: true, invoiceInfo: { fileName: 'Factura_B0100000123.pdf' } });
     expect(screen.getByRole('status')).toHaveTextContent('¡Venta Exitosa!');
-    expect(screen.getByText(/Facturas\/2026-11-28\/Factura_INV-1\.pdf/)).toBeInTheDocument();
+    expect(screen.getByText(/Factura_B0100000123\.pdf/)).toBeInTheDocument();
   });
 });

@@ -21,13 +21,14 @@ describe('sales service', () => {
   });
 
   it('createSale envía el payload al backend y devuelve la respuesta', async () => {
-    post.mockResolvedValue({ data: { message: 'ok', saleId: 's1' } });
+    const response = { message: 'ok', saleId: 's1', subtotal: 3, tax: 0.54, total: 3.54 };
+    post.mockResolvedValue({ data: response });
     const payload = {
-      items: [{ product_id: 'p1', quantity: 2, price: 1.5 }],
-      subtotal: 3, tax: 0.45, total: 3.45, payment_method: 'cash' as const,
+      items: [{ product_id: 'p1', quantity: 2 }],
+      payment_method: 'cash' as const,
     };
 
-    expect(await sales.createSale(payload)).toEqual({ message: 'ok', saleId: 's1' });
+    expect(await sales.createSale(payload)).toEqual(response);
     expect(post).toHaveBeenCalledWith('/api/sales', payload);
   });
 

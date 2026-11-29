@@ -80,7 +80,7 @@ Cada proyecto incluye un `.env.example`. Cópialo como `.env` y completa los val
 VITE_SUPABASE_URL=tu_url_supabase
 VITE_SUPABASE_ANON_KEY=tu_clave_anon_supabase
 VITE_API_URL=http://localhost:3000   # opcional; si falta, usa el host actual en el puerto 3000
-VITE_TAX_RATE=0.15                   # opcional; fracción entre 0 y 1, por defecto 0.15 (15 %)
+VITE_TAX_RATE=0.18                   # opcional; fracción entre 0 y 1, por defecto 0.18 (ITBIS 18 %)
 ```
 
 **Backend (`/backend/.env`):**
