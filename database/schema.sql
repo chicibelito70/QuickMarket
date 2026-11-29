@@ -11,6 +11,7 @@ DROP TABLE IF EXISTS public.profiles CASCADE;
 CREATE TABLE public.profiles (
   id UUID REFERENCES auth.users ON DELETE CASCADE PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
+  username TEXT UNIQUE,
   full_name TEXT,
   role TEXT CHECK (role IN ('admin', 'supervisor', 'cashier')) DEFAULT 'cashier',
   is_active BOOLEAN DEFAULT true,
@@ -41,6 +42,9 @@ CREATE TABLE public.sales (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id UUID REFERENCES public.profiles(id),
   customer_name TEXT DEFAULT 'Venta Mostrador',
+  customer_rnc TEXT,
+  ncf TEXT,
+  invoice_type TEXT DEFAULT 'normal',
   subtotal DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   tax_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   total_amount DECIMAL(10,2) NOT NULL,
@@ -61,6 +65,133 @@ CREATE TABLE public.sale_items (
 );
 
 ALTER TABLE public.sale_items ENABLE ROW LEVEL SECURITY;
+
+-- FUNCTION: Atomic sale creation with stock validation
+CREATE OR REPLACE FUNCTION public.create_sale(
+  p_user_id uuid,
+  p_items jsonb,
+  p_subtotal numeric,
+  p_tax_amount numeric,
+  p_total_amount numeric,
+  p_payment_method text,
+  p_ncf text,
+  p_invoice_type text,
+  p_customer_name text,
+  p_customer_rnc text
+) RETURNS uuid AS $$
+DECLARE
+  sale_id uuid;
+  item record;
+  current_stock integer;
+BEGIN
+  INSERT INTO public.sales (
+    user_id,
+    subtotal,
+    tax_amount,
+    total_amount,
+    payment_method,
+    ncf,
+    invoice_type,
+    customer_name,
+    customer_rnc
+  ) VALUES (
+    p_user_id,
+    p_subtotal,
+    p_tax_amount,
+    p_total_amount,
+    p_payment_method,
+    p_ncf,
+    p_invoice_type,
+    p_customer_name,
+    p_customer_rnc
+  ) RETURNING id INTO sale_id;
+
+  FOR item IN SELECT * FROM jsonb_to_recordset(p_items) AS t(
+    product_id uuid,
+    quantity integer,
+    unit_price numeric,
+    total_price numeric
+  )
+  LOOP
+    SELECT stock INTO current_stock
+    FROM public.products
+    WHERE id = item.product_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Producto no encontrado: %', item.product_id;
+    END IF;
+
+    IF current_stock < item.quantity THEN
+      RAISE EXCEPTION 'Stock insuficiente para %', item.product_id;
+    END IF;
+
+    INSERT INTO public.sale_items (sale_id, product_id, quantity, unit_price, total_price)
+    VALUES (sale_id, item.product_id, item.quantity, item.unit_price, item.total_price);
+
+    UPDATE public.products
+    SET stock = stock - item.quantity
+    WHERE id = item.product_id;
+  END LOOP;
+
+  RETURN sale_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- FUNCTION: Atomic purchase creation with stock update
+CREATE OR REPLACE FUNCTION public.create_purchase(
+  p_user_id uuid,
+  p_supplier_name text,
+  p_items jsonb,
+  p_total_cost numeric,
+  p_receipt_url text
+) RETURNS uuid AS $$
+DECLARE
+  purchase_id uuid;
+  item record;
+  current_stock integer;
+BEGIN
+  INSERT INTO public.purchases (
+    user_id,
+    supplier_name,
+    total_cost,
+    receipt_url
+  ) VALUES (
+    p_user_id,
+    p_supplier_name,
+    p_total_cost,
+    p_receipt_url
+  ) RETURNING id INTO purchase_id;
+
+  FOR item IN SELECT * FROM jsonb_to_recordset(p_items) AS t(
+    product_id uuid,
+    quantity integer,
+    unit_cost numeric,
+    total_cost numeric,
+    new_selling_price numeric
+  )
+  LOOP
+    SELECT stock INTO current_stock
+    FROM public.products
+    WHERE id = item.product_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Producto no encontrado: %', item.product_id;
+    END IF;
+
+    INSERT INTO public.purchase_items (purchase_id, product_id, quantity, unit_cost, total_cost)
+    VALUES (purchase_id, item.product_id, item.quantity, item.unit_cost, item.total_cost);
+
+    UPDATE public.products
+    SET stock = stock + item.quantity,
+        price = COALESCE(item.new_selling_price, price)
+    WHERE id = item.product_id;
+  END LOOP;
+
+  RETURN purchase_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- 5. TRIGGER: Automatically create profile on signup
 -- This function runs every time a new user is created in Supabase Auth

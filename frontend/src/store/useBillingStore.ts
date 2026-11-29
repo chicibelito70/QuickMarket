@@ -6,6 +6,21 @@ import { calculateTotals, SaleTotals } from '../utils/saleTotals';
 import type { CreateSalePayload, PaymentMethod, Product } from '../types';
 
 export type { PaymentMethod } from '../types';
+import axios from 'axios';
+import { supabase } from '../lib/supabase';
+import { useAuthStore } from './useAuthStore';
+
+
+const getApiUrl = () => {
+  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
+  const protocol = window.location.protocol;
+  const hostname = window.location.hostname;
+  return `${protocol}//${hostname}:3000`;
+};
+
+const API_URL = import.meta.env.VITE_API_URL || 
+  `${window.location.protocol}//${window.location.hostname}:3000`;
+
 
 /** Producto dentro del carrito. */
 export interface CartItem {
@@ -40,6 +55,7 @@ interface BillingState {
   getTax: () => number;
   getTotal: () => number;
   completeSale: (paymentMethod: PaymentMethod) => Promise<CompleteSaleResult>;
+  completeSale: (paymentMethod: string, ncf?: string, invoiceType?: string, customerName?: string, customerRnc?: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 const toNumber = (value: number | string): number =>
@@ -138,6 +154,41 @@ export const useBillingStore = create<BillingState>((set, get) => ({
       total: totals.total,
       payment_method: paymentMethod,
     };
+  getSubtotal: () => get().cart.reduce((acc, item) => acc + (item.price * (item.quantity || 0)), 0),
+  
+  getTax: () => get().getSubtotal() * 0.18,
+  getTotal: () => get().getSubtotal() + get().getTax(),
+
+  completeSale: async (paymentMethod: string, ncf?: string, invoiceType?: string, customerName?: string, customerRnc?: string) => {
+    const { cart, getTotal, getTax, getSubtotal, clearCart } = get();
+    const { session } = useAuthStore.getState();
+    
+    set({ isProcessing: true });
+    
+    try {
+
+      const apiUrl = `${getApiUrl()}/api/sales`;
+
+      await axios.post(apiUrl, {
+        items: cart.map(item => ({
+          product_id: item.id,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity
+        })),
+        subtotal: getSubtotal(),
+        tax: getTax(),
+        total: getTotal(),
+        payment_method: paymentMethod,
+        ncf,
+        invoice_type: invoiceType,
+        customer_name: customerName,
+        customer_rnc: customerRnc
+      }, {
+        headers: {
+          Authorization: `Bearer ${session?.access_token}`
+        }
+      });
 
     try {
       await createSale(payload);
@@ -146,8 +197,13 @@ export const useBillingStore = create<BillingState>((set, get) => ({
     } catch (error) {
       console.error('Error completing sale:', error);
       return { success: false, error: getErrorMessage(error, 'Error inesperado al procesar la venta') };
+      return { 
+        success: false, 
+        error: error.response?.data?.message || error.response?.data?.error || 'Error de conexión con el servidor'
+      };
     } finally {
       set({ isProcessing: false });
     }
   }
+
 }));

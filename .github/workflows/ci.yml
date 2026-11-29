@@ -2,9 +2,14 @@ name: CI
 
 on:
   push:
+
     branches: [ '**' ]
   pull_request:
     branches: [ '**' ]
+    branches: [ main, master, rama ]
+  pull_request:
+    branches: [ main, master, rama ]
+
 
 jobs:
   backend:

@@ -7,6 +7,28 @@ import { createEmployee, listEmployees, updateEmployee } from '../services/emplo
 import { getErrorMessage } from '../lib/errors';
 import { toast } from '../store/useToastStore';
 import type { Employee } from '../types';
+import React, { useState, useEffect } from 'react';
+import { UserPlus, Search, Shield, MoreVertical, CheckCircle2, XCircle, Loader2, Edit2, Key, Mail, User } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { useAuthStore } from '../store/useAuthStore';
+
+interface Employee {
+  id: string;
+  full_name: string;
+  email: string;
+  username?: string;
+  role: string;
+  is_active: boolean;
+}
+
+const INITIAL_FORM = {
+  full_name: '',
+  email: '',
+  username: '',
+  password: '',
+  role: 'cashier',
+  is_active: true
+};
 
 const Employees = () => {
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -66,6 +88,25 @@ const Employees = () => {
           username,
           role: formData.role,
           is_active: formData.is_active
+      const { session } = useAuthStore.getState();
+      const token = session?.access_token;
+      
+      const apiUrl = `http://${window.location.hostname}:3000/api/employees`;
+      
+      if (editingEmployee) {
+        // UPDATE Existing Profile (via Backend Admin API)
+        const response = await fetch(`${apiUrl}/${editingEmployee.id}`, {
+          method: 'PATCH',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            full_name: cleanFullName,
+            username: cleanUsername,
+            role: formData.role,
+            is_active: formData.is_active
+          })
         });
         toast.success('Perfil actualizado exitosamente.');
       } else {
@@ -75,6 +116,20 @@ const Employees = () => {
           password: formData.password,
           full_name: fullName,
           role: formData.role
+        // CREATE New Employee (via Backend Admin API)
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            email: cleanEmail,
+            username: cleanUsername,
+            password: formData.password,
+            full_name: cleanFullName,
+            role: formData.role
+          })
         });
         toast.success('Empleado creado exitosamente.');
       }

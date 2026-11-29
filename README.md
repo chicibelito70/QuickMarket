@@ -87,6 +87,8 @@ VITE_TAX_RATE=0.15                   # opcional; fracción entre 0 y 1, por defe
 ```env
 SUPABASE_URL=tu_url_supabase
 SUPABASE_SERVICE_ROLE_KEY=tu_clave_servicio_supabase
+SUPABASE_ADMIN_EMAIL=admin@quickmarket.com
+SUPABASE_ADMIN_PASSWORD=tu_clave_admin_segura
 PORT=3000
 ```
 
