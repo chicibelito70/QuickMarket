@@ -13,8 +13,8 @@ describe('calculateSaleTotals', () => {
 
     expect(totals).toEqual({
       items: [
-        { product_id: 'p1', quantity: 2, unit_price: 1.5, total_price: 3, tax_amount: 0.54 },
-        { product_id: 'p2', quantity: 1, unit_price: 2.1, total_price: 2.1, tax_amount: 0.38 },
+        { product_id: 'p1', quantity: 2, unit_price: 1.5, tax_rate: 0.18, total_price: 3, tax_amount: 0.54 },
+        { product_id: 'p2', quantity: 1, unit_price: 2.1, tax_rate: 0.18, total_price: 2.1, tax_amount: 0.38 },
       ],
       subtotal: 5.1,
       tax: 0.92,
@@ -37,6 +37,23 @@ describe('calculateSaleTotals', () => {
   it('con tasa 0 el total es el subtotal', () => {
     expect(calculateSaleTotals([{ product_id: 'p', quantity: 3, unit_price: 5.4 }], 0))
       .toMatchObject({ subtotal: 16.2, tax: 0, total: 16.2 });
+  });
+
+  it('usa el ITBIS de cada producto y la tasa por defecto si no tiene', () => {
+    const totals = calculateSaleTotals(
+      [
+        { product_id: 'arroz', quantity: 1, unit_price: 10, tax_rate: 0 },     // exento
+        { product_id: 'aceite', quantity: 1, unit_price: 10, tax_rate: 0.16 }, // 1.60
+        { product_id: 'pan', quantity: 1, unit_price: 10, tax_rate: null },    // 18 % -> 1.80
+      ],
+      0.18,
+    );
+    expect(totals.items.map(i => [i.tax_rate, i.tax_amount])).toEqual([[0, 0], [0.16, 1.6], [0.18, 1.8]]);
+    expect(totals).toMatchObject({ subtotal: 30, tax: 3.4, total: 33.4 });
+  });
+
+  it('rechaza una tasa de producto inválida', () => {
+    expect(() => calculateSaleTotals([{ product_id: 'p', quantity: 1, unit_price: 1, tax_rate: 18 }], 0.18)).toThrow(RangeError);
   });
 
   it('rechaza tasas fuera de 0..1', () => {

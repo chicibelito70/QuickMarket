@@ -1,12 +1,16 @@
 import { supabase } from '../lib/supabase';
 import { sanitizeSearchTerm } from '../lib/search';
+import { DEFAULT_TAX_RATE } from '../lib/tax';
 import type { Product, ProductInput } from '../types';
 
 /** Fila tal como la devuelve PostgREST: los DECIMAL pueden llegar como texto. */
-type ProductRow = Omit<Product, 'price' | 'stock' | 'min_stock'> & {
+type ProductRow = Omit<Product, 'price' | 'stock' | 'min_stock' | 'tax_rate' | 'category_id'> & {
   price: number | string | null;
   stock: number | string | null;
   min_stock: number | string | null;
+  /** Puede faltar si la base aún no tiene la migración de la tarea 6. */
+  tax_rate?: number | string | null;
+  category_id?: string | null;
 };
 
 const toNumber = (value: number | string | null | undefined, fallback = 0): number => {
@@ -18,9 +22,11 @@ export const DEFAULT_MIN_STOCK = 10;
 
 export const normalizeProduct = (row: ProductRow): Product => ({
   ...row,
+  category_id: row.category_id ?? null,
   price: toNumber(row.price),
   stock: toNumber(row.stock),
   min_stock: toNumber(row.min_stock, DEFAULT_MIN_STOCK),
+  tax_rate: toNumber(row.tax_rate, DEFAULT_TAX_RATE),
 });
 
 export const isLowStock = (product: Pick<Product, 'stock' | 'min_stock'>): boolean =>

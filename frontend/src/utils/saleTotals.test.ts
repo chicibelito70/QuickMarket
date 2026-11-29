@@ -35,6 +35,18 @@ describe('calculateTotals', () => {
     expect(totals.total).toBe(0.3);
   });
 
+  it('usa el ITBIS de cada línea y la tasa por defecto si no tiene', () => {
+    const totals = calculateTotals(
+      [
+        { price: 10, quantity: 1, taxRate: 0 },    // exento
+        { price: 10, quantity: 1, taxRate: 0.16 }, // 1.60
+        { price: 10, quantity: 1 },                // 18 % -> 1.80
+      ],
+      0.18,
+    );
+    expect(totals).toEqual({ subtotal: 30, tax: 3.4, total: 33.4 });
+  });
+
   it('con tasa 0 el total es igual al subtotal', () => {
     const totals = calculateTotals([{ price: 5.4, quantity: 3 }], 0);
     expect(totals).toEqual({ subtotal: 16.2, tax: 0, total: 16.2 });

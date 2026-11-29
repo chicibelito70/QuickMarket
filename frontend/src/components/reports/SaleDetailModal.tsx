@@ -1,6 +1,5 @@
 import { FileText, CreditCard, User, Hash, type LucideIcon } from 'lucide-react';
 import { DetailModal } from './DetailModal';
-import { formatTaxRate, TAX_RATE } from '../../lib/tax';
 import type { SaleDetail } from '../../types';
 
 const InfoBox = ({ icon: Icon, label, value, valueClass = '' }: { icon: LucideIcon; label: string; value: string; valueClass?: string }) => (
@@ -55,7 +54,7 @@ export const SaleDetailModal = ({ sale, onClose }: { sale: SaleDetail; onClose: 
 
     <dl className="mt-8 border-t border-slate-200 dark:border-slate-800 pt-4 space-y-2">
       <div className="flex justify-between text-xs font-bold text-slate-500"><dt>Subtotal</dt><dd>${sale.subtotal.toFixed(2)}</dd></div>
-      <div className="flex justify-between text-xs font-bold text-slate-500"><dt>ITBIS ({formatTaxRate(TAX_RATE)})</dt><dd>${sale.tax_amount.toFixed(2)}</dd></div>
+      <div className="flex justify-between text-xs font-bold text-slate-500"><dt>ITBIS</dt><dd>${sale.tax_amount.toFixed(2)}</dd></div>
       <div className="flex justify-between text-lg font-black text-slate-900 dark:text-white pt-2 border-t border-slate-100 dark:border-slate-800"><dt>Total</dt><dd>${sale.total_amount.toFixed(2)}</dd></div>
     </dl>
   </DetailModal>

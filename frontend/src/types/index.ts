@@ -7,8 +7,12 @@ export interface Product {
   id: string;
   name: string;
   sku: string;
+  /** Nombre de la categoría (copia que mantiene la base de datos). Solo lectura. */
   category: string | null;
+  category_id: string | null;
   price: number;
+  /** ITBIS del producto como fracción (0.18 = 18 %). */
+  tax_rate: number;
   stock: number;
   min_stock: number;
   image_url?: string | null;
@@ -17,7 +21,7 @@ export interface Product {
 }
 
 /** Datos editables de un producto. */
-export type ProductInput = Pick<Product, 'name' | 'sku' | 'category' | 'price' | 'stock' | 'min_stock'>;
+export type ProductInput = Pick<Product, 'name' | 'sku' | 'category_id' | 'price' | 'stock' | 'min_stock' | 'tax_rate'>;
 
 export interface Category {
   id: string;

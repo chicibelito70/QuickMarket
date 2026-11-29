@@ -10,17 +10,26 @@ import { calculateSaleTotals, mergeLines, type PricedLine } from '../services/sa
 interface ProductPriceRow {
   id: string;
   price: number | string;
+  tax_rate: number | string | null;
 }
 
-/** Lee el precio actual de cada producto. Lanza 404 si alguno no existe. */
-const loadPrices = async (productIds: string[]): Promise<Map<string, number>> => {
-  const { data, error } = await supabase.from('products').select('id, price').in('id', productIds);
+interface ProductPricing {
+  price: number;
+  taxRate: number | null;
+}
+
+/** Lee el precio y el ITBIS actuales de cada producto. Lanza 404 si alguno no existe. */
+const loadPricing = async (productIds: string[]): Promise<Map<string, ProductPricing>> => {
+  const { data, error } = await supabase.from('products').select('id, price, tax_rate').in('id', productIds);
   if (error) throw error;
 
-  const prices = new Map(((data ?? []) as ProductPriceRow[]).map(p => [p.id, Number(p.price)]));
-  const missing = productIds.find(id => !prices.has(id));
+  const pricing = new Map(((data ?? []) as ProductPriceRow[]).map(p => [p.id, {
+    price: Number(p.price),
+    taxRate: p.tax_rate === null || p.tax_rate === undefined ? null : Number(p.tax_rate),
+  }]));
+  const missing = productIds.find(id => !pricing.has(id));
   if (missing) throw notFound(`Producto no encontrado: ${missing}`);
-  return prices;
+  return pricing;
 };
 
 /**
@@ -38,8 +47,11 @@ export const createSale = async (req: Request, res: Response) => {
   if (!userId) throw unauthorized('Usuario no autenticado.');
 
   const lines = mergeLines(input.items.map(({ product_id, quantity }) => ({ product_id, quantity })));
-  const prices = await loadPrices(lines.map(l => l.product_id));
-  const priced: PricedLine[] = lines.map(l => ({ ...l, unit_price: prices.get(l.product_id)! }));
+  const pricing = await loadPricing(lines.map(l => l.product_id));
+  const priced: PricedLine[] = lines.map(l => {
+    const { price, taxRate } = pricing.get(l.product_id)!;
+    return { ...l, unit_price: price, tax_rate: taxRate };
+  });
   const totals = calculateSaleTotals(priced, getTaxRate());
 
   const { data, error } = await supabase.rpc('create_sale', {

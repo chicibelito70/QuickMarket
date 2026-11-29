@@ -10,7 +10,7 @@ const sale = (id: string, total: number, extra: Partial<SaleDetail> = {}): SaleD
 });
 
 const product = (name: string, price: number, stock: number): Product =>
-  ({ id: name, name, sku: name.toUpperCase(), category: null, price, stock, min_stock: 10 });
+  ({ id: name, name, sku: name.toUpperCase(), category: null, category_id: null, price, stock, min_stock: 10, tax_rate: 0.18 });
 
 describe('salesSummary', () => {
   it('suma sin errores de coma flotante y calcula el ticket medio', () => {

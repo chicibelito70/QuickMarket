@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { CreditCard, Banknote, QrCode, Receipt, type LucideIcon } from 'lucide-react';
-import { formatTaxRate } from '../../lib/tax';
+import { taxLabel } from '../../utils/taxLabel';
 import type { PaymentMethod } from '../../types';
 import type { SaleTotals } from '../../utils/saleTotals';
 
@@ -10,7 +10,8 @@ export interface InvoiceInfo {
 
 interface CheckoutSummaryProps {
   totals: SaleTotals;
-  taxRate: number;
+  /** Tasa común del carrito, o null si se mezclan tasas. */
+  taxRate: number | null;
   paymentMethod: PaymentMethod;
   onPaymentMethodChange: (method: PaymentMethod) => void;
   onConfirm: () => void;
@@ -51,7 +52,7 @@ export const CheckoutSummary = ({
         <dd className="font-medium dark:text-slate-200">${totals.subtotal.toFixed(2)}</dd>
       </div>
       <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-        <dt>ITBIS ({formatTaxRate(taxRate)})</dt>
+        <dt>{taxLabel(taxRate)}</dt>
         <dd className="font-medium dark:text-slate-200">${totals.tax.toFixed(2)}</dd>
       </div>
       <div className="flex justify-between text-xl font-black text-slate-900 dark:text-white pt-2 border-t dark:border-slate-800">

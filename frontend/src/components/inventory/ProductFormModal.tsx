@@ -1,7 +1,7 @@
 import React from 'react';
 import { Plus, Loader2 } from 'lucide-react';
 import type { Category } from '../../types';
-import type { ProductFormState } from './productForm';
+import { TAX_RATE_OPTIONS, type ProductFormState } from './productForm';
 
 interface ProductFormModalProps {
   isEditing: boolean;
@@ -41,8 +41,9 @@ export const ProductFormModal = ({
             </div>
             <div className="space-y-1">
               <label htmlFor="product-category" className={labelClass}>Categoría</label>
-              <select id="product-category" value={form.category} onChange={set('category')} className={inputClass}>
-                {categories.map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
+              <select id="product-category" value={form.category_id} onChange={set('category_id')} className={inputClass}>
+                <option value="">Sin categoría</option>
+                {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
               </select>
             </div>
             <div className="space-y-1">
@@ -52,6 +53,16 @@ export const ProductFormModal = ({
             <div className="space-y-1">
               <label htmlFor="product-stock" className={labelClass}>Stock</label>
               <input id="product-stock" required type="number" min="0" value={form.stock} onChange={set('stock')} className={inputClass} />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="product-tax" className={labelClass}>ITBIS</label>
+              <select id="product-tax" value={form.tax_rate} onChange={set('tax_rate')} className={inputClass}>
+                {TAX_RATE_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="product-min-stock" className={labelClass}>Stock mínimo</label>
+              <input id="product-min-stock" required type="number" min="0" value={form.min_stock} onChange={set('min_stock')} className={inputClass} />
             </div>
           </div>
           <div className="flex gap-3 pt-6 border-t dark:border-slate-800">

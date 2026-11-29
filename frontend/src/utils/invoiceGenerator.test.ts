@@ -16,6 +16,14 @@ describe('buildInvoiceRows', () => {
     ]);
   });
 
+  it('usa el ITBIS propio de cada producto', () => {
+    const mixed: CartItem[] = [
+      { ...cart[0], tax_rate: 0 },
+      { ...cart[1], tax_rate: 0.16 },
+    ];
+    expect(buildInvoiceRows(mixed, 0.18).map(r => r[1])).toEqual(['0.00', '0.34']);
+  });
+
   it('la suma del ITBIS de las líneas coincide con el impuesto total', () => {
     const rows = buildInvoiceRows(cart, 0.18);
     const lineTax = rows.reduce((acc, r) => acc + Number(r[1]), 0);
