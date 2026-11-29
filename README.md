@@ -64,7 +64,7 @@ QuickMarket/
 │   │   ├── controllers/  # Lógica de negocio (Creación empleados, Ventas)
 │   │   ├── routes/       # Definición de Endpoints
 │   │   └── lib/          # Conexión con Supabase Service Role
-└── database/             # Scripts SQL y esquemas de la base de datos
+└── supabase/             # Migraciones SQL, seed y configuración de Supabase CLI
 ```
 
 ---
@@ -127,12 +127,16 @@ npm run test:watch
 
 ## 📝 Base de Datos (PostgreSQL)
 
-El proyecto utiliza las siguientes tablas principales:
-- `profiles`: Almacena roles, nombres y estado de acceso de los usuarios.
-- `products`: Catálogo de productos con precios, stock y stock mínimo.
-- `categories`: Clasificación dinámica de productos.
-- `sales`: Registro de transacciones con totales e impuestos.
-- `sale_items`: Desglose de productos por cada venta realizada.
+El esquema está en migraciones versionadas en `supabase/migrations` (ver [`supabase/README.md`](supabase/README.md)).
+En local: `supabase start` y `supabase db reset` (migraciones + datos de ejemplo de `supabase/seed.sql`).
+
+Tablas principales:
+- `profiles`: roles, nombres y estado de acceso de los usuarios.
+- `categories`: clasificación de productos.
+- `products`: catálogo con precio, stock, stock mínimo, `category_id` e ITBIS (`tax_rate`).
+- `sales` / `sale_items`: ventas con totales, comprobante (NCF) y su detalle.
+- `purchases` / `purchase_items`: compras a proveedores.
+- `cash_control` / `cash_movements`: caja del día y sus movimientos.
 
 ---
 

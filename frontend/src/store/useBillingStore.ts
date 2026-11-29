@@ -16,6 +16,8 @@ export interface CartItem {
   sku: string;
   barcode?: string;
   quantity: number;
+  /** ITBIS del producto. Si falta, se usa la tasa por defecto del store. */
+  tax_rate?: number;
 }
 
 /** Lo mínimo que necesita el carrito de un producto. `price` y `stock` aceptan texto por seguridad. */
@@ -23,6 +25,7 @@ export type CartProductInput = Pick<Product, 'id' | 'name' | 'sku'> & {
   price: number | string;
   stock: number | string;
   barcode?: string;
+  tax_rate?: number | string | null;
 };
 
 /** En éxito, `totals` son los montos que registró el servidor (los del ticket). */
@@ -91,6 +94,9 @@ export const useBillingStore = create<BillingState>((set, get) => ({
       stock,
       quantity: 1,
       ...(input.barcode ? { barcode: input.barcode } : {}),
+      ...(input.tax_rate !== undefined && input.tax_rate !== null && input.tax_rate !== ''
+        ? { tax_rate: toNumber(input.tax_rate) }
+        : {}),
     };
     set({ cart: [...cart, item] });
   },
@@ -121,7 +127,7 @@ export const useBillingStore = create<BillingState>((set, get) => ({
   getTotals: () => {
     const { cart, taxRate } = get();
     return calculateTotals(
-      cart.map(item => ({ price: item.price, quantity: item.quantity })),
+      cart.map(item => ({ price: item.price, quantity: item.quantity, taxRate: item.tax_rate })),
       taxRate,
     );
   },

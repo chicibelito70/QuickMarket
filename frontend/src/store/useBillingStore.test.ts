@@ -87,6 +87,16 @@ describe('useBillingStore', () => {
     });
   });
 
+  it('aplica el ITBIS de cada producto del carrito', () => {
+    store().addToCart({ id: 'arroz', name: 'Arroz', sku: 'A', price: 10, stock: 5, tax_rate: '0.0000' });
+    store().addToCart({ id: 'aceite', name: 'Aceite', sku: 'B', price: 10, stock: 5, tax_rate: 0.16 });
+    store().addToCart({ id: 'pan', name: 'Pan', sku: 'C', price: 10, stock: 5 });
+
+    expect(store().cart.map(i => i.tax_rate)).toEqual([0, 0.16, undefined]);
+    // 0 + 1.60 + 1.50 (pan usa la tasa del store: 15 % en estas pruebas)
+    expect(store().getTotals()).toEqual({ subtotal: 30, tax: 3.1, total: 33.1 });
+  });
+
   describe('completeSale', () => {
     it('envía el contrato que espera el backend y vacía el carrito', async () => {
       post.mockResolvedValue({ data: { saleId: 's1', subtotal: 5.1, tax: 0.92, total: 6.02 } });

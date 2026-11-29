@@ -159,6 +159,22 @@ describe('app', () => {
       expect(res.body).toMatchObject({ saleId: 'sale-1', subtotal: 3, tax: 0.54, total: 3.54 });
     });
 
+    it('aplica el ITBIS de cada producto', async () => {
+      const EXEMPT_ID = '22222222-2222-4222-8222-222222222222';
+      authAs('cashier', { tables: { products: { data: [
+        { id: PRODUCT_ID, price: '10.00', tax_rate: '0.1600' },
+        { id: EXEMPT_ID, price: '5.00', tax_rate: '0.0000' },
+      ], error: null } } });
+      supabase.rpc.mockResolvedValue({ data: 'sale-3', error: null });
+
+      const res = await request(app).post('/api/sales').set(BEARER).send({
+        items: [{ product_id: PRODUCT_ID, quantity: 1 }, { product_id: EXEMPT_ID, quantity: 2 }],
+      });
+
+      expect(res.status).toBe(201);
+      expect(rpcArgs()).toMatchObject({ p_subtotal: 20, p_tax_amount: 1.6, p_total_amount: 21.6 });
+    });
+
     it('junta las líneas repetidas del mismo producto', async () => {
       authAs('cashier', { tables: PRICES });
       supabase.rpc.mockResolvedValue({ data: 'sale-2', error: null });

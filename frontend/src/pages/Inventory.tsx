@@ -2,9 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Search, Plus, Loader2, Tag } from 'lucide-react';
 import { ProductTable } from '../components/inventory/ProductTable';
 import { ProductFormModal } from '../components/inventory/ProductFormModal';
-import { ProductFormState, EMPTY_PRODUCT_FORM, toProductInput } from '../components/inventory/productForm';
+import { ProductFormState, EMPTY_PRODUCT_FORM, toProductForm, toProductInput } from '../components/inventory/productForm';
 import { CategoryModal } from '../components/inventory/CategoryModal';
-import { createProduct, deleteProduct, listProducts, updateProduct, DEFAULT_MIN_STOCK } from '../services/products';
+import { createProduct, deleteProduct, listProducts, updateProduct } from '../services/products';
 import { createCategory, deleteCategory, listCategories } from '../services/categories';
 import { getErrorMessage } from '../lib/errors';
 import { toast } from '../store/useToastStore';
@@ -38,11 +38,7 @@ const Inventory = () => {
 
   const fetchCategories = useCallback(async () => {
     try {
-      const data = await listCategories();
-      setCategories(data);
-      if (data.length > 0) {
-        setFormData(prev => (prev.category ? prev : { ...prev, category: data[0].name }));
-      }
+      setCategories(await listCategories());
     } catch (err) {
       console.error('Error categories:', err);
       toast.error(getErrorMessage(err, 'No se pudieron cargar las categorías'));
@@ -78,7 +74,9 @@ const Inventory = () => {
     if (!window.confirm(`¿Eliminar categoría "${name}"? Los productos con esta categoría no se borrarán.`)) return;
     try {
       await deleteCategory(id);
-      await fetchCategories();
+      // Sus productos quedan sin categoría (la FK los pone en NULL); se recargan ambos.
+      if (filterCategory === id) setFilterCategory('all');
+      await Promise.all([fetchCategories(), fetchProducts()]);
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err));
     }
@@ -87,17 +85,10 @@ const Inventory = () => {
   const handleOpenModal = (product?: Product) => {
     if (product) {
       setEditingProductId(product.id);
-      setFormData({
-        name: product.name,
-        sku: product.sku,
-        category: product.category || (categories[0]?.name || ''),
-        price: product.price.toString(),
-        stock: product.stock.toString(),
-        min_stock: (product.min_stock || DEFAULT_MIN_STOCK).toString()
-      });
+      setFormData(toProductForm(product));
     } else {
       setEditingProductId(null);
-      setFormData({ ...EMPTY_PRODUCT_FORM, category: categories[0]?.name || '' });
+      setFormData({ ...EMPTY_PRODUCT_FORM, category_id: categories[0]?.id ?? '' });
     }
     setIsModalOpen(true);
   };
@@ -135,7 +126,8 @@ const Inventory = () => {
   const term = searchTerm.toLowerCase();
   const filteredProducts = products.filter(p => {
     const matchesSearch = p.name?.toLowerCase().includes(term) || p.sku?.toLowerCase().includes(term);
-    const matchesCategory = filterCategory === 'all' || p.category === filterCategory;
+    const matchesCategory = filterCategory === 'all'
+      || (filterCategory === 'none' ? !p.category_id : p.category_id === filterCategory);
     return matchesSearch && matchesCategory;
   });
 
@@ -190,7 +182,8 @@ const Inventory = () => {
             className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
           >
             <option value="all">Todas las categorías</option>
-            {categories.map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
+            <option value="none">Sin categoría</option>
+            {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
           </select>
         </div>
 

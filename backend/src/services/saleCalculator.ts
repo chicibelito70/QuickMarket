@@ -3,9 +3,12 @@ export interface PricedLine {
   quantity: number;
   /** Precio unitario sin impuesto, tomado de la base de datos. */
   unit_price: number;
+  /** ITBIS del producto (0..1). Si falta, se usa la tasa por defecto. */
+  tax_rate?: number | null;
 }
 
-export interface CalculatedLine extends PricedLine {
+export interface CalculatedLine extends Omit<PricedLine, 'tax_rate'> {
+  tax_rate: number;
   /** Importe de la línea sin impuesto. */
   total_price: number;
   tax_amount: number;
@@ -33,27 +36,34 @@ export const mergeLines = <T extends { product_id: string; quantity: number }>(l
   return [...byProduct.values()];
 };
 
+const assertRate = (rate: number) => {
+  if (!Number.isFinite(rate) || rate < 0 || rate > 1) {
+    throw new RangeError(`Tasa de impuesto inválida: ${rate}`);
+  }
+};
+
 /**
  * Calcula el detalle y los totales de una venta.
  *
  * Mismo criterio que el frontend (`calculateTotals`): el precio no incluye impuesto,
- * el impuesto se calcula y redondea por línea a centavos, y luego se suma.
+ * cada línea usa el ITBIS de su producto (o `defaultTaxRate` si no tiene), el impuesto
+ * se redondea por línea a centavos y luego se suma.
  * Todo se hace en centavos enteros para evitar errores de coma flotante.
  */
-export const calculateSaleTotals = (lines: PricedLine[], taxRate: number): SaleTotals => {
-  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 1) {
-    throw new RangeError(`Tasa de impuesto inválida: ${taxRate}`);
-  }
+export const calculateSaleTotals = (lines: PricedLine[], defaultTaxRate: number): SaleTotals => {
+  assertRate(defaultTaxRate);
 
   let subtotalCents = 0;
   let taxCents = 0;
 
   const items = lines.map(line => {
+    const taxRate = line.tax_rate ?? defaultTaxRate;
+    assertRate(taxRate);
     const lineCents = toCents(line.unit_price * line.quantity);
     const lineTaxCents = Math.round(lineCents * taxRate);
     subtotalCents += lineCents;
     taxCents += lineTaxCents;
-    return { ...line, total_price: lineCents / 100, tax_amount: lineTaxCents / 100 };
+    return { ...line, tax_rate: taxRate, total_price: lineCents / 100, tax_amount: lineTaxCents / 100 };
   });
 
   return {

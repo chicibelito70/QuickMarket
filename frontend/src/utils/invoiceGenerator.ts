@@ -2,11 +2,12 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { CartItem } from '../store/useBillingStore';
 import type { InvoiceType, PaymentMethod, SaleCustomer } from '../types';
-import { formatTaxRate } from '../lib/tax';
+import { commonTaxRate, taxLabel } from './taxLabel';
 import { getLastTableY } from './pdf';
 
 export interface InvoiceData {
   cart: CartItem[];
+  /** 	axRate es la tasa por defecto para las líneas sin ITBIS propio. */
   totals: { subtotal: number; tax: number; total: number; taxRate: number };
   saleId: string;
   paymentMethod: PaymentMethod;
@@ -36,7 +37,7 @@ const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 export const buildInvoiceRows = (cart: CartItem[], taxRate: number): string[][] =>
   cart.map(item => {
     const lineCents = Math.round(item.price * item.quantity * 100);
-    const taxCents = Math.round(lineCents * taxRate);
+    const taxCents = Math.round(lineCents * (item.tax_rate ?? taxRate));
     return [
       `${item.quantity} x ${item.name}`,
       (taxCents / 100).toFixed(2),
@@ -139,7 +140,7 @@ export const generateInvoicePDF = ({
   doc.text(totals.subtotal.toFixed(2), 75, finalY, { align: 'right' });
 
   finalY += 4;
-  doc.text(`ITBIS ${formatTaxRate(totals.taxRate)}`, 45, finalY);
+  doc.text(taxLabel(commonTaxRate(cart.map(i => i.tax_rate), totals.taxRate)), 45, finalY);
   doc.text(totals.tax.toFixed(2), 75, finalY, { align: 'right' });
 
   finalY += 4;

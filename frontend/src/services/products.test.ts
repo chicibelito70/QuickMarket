@@ -12,7 +12,7 @@ const respondWith = (result: QueryResult) => {
   from.mockReturnValue(query.builder);
 };
 
-const row = { id: 'p1', name: 'Leche', sku: '750100', category: 'Lácteos', price: '1.50', stock: '45', min_stock: null };
+const row = { id: 'p1', name: 'Leche', sku: '750100', category: 'Lácteos', category_id: 'c1', price: '1.50', stock: '45', min_stock: null, tax_rate: '0.1600' };
 
 describe('products service', () => {
   beforeEach(() => from.mockReset());
@@ -25,7 +25,14 @@ describe('products service', () => {
 
       expect(from).toHaveBeenCalledWith('products');
       expect(query.argsOf('order')).toEqual(['name', { ascending: true }]);
-      expect(result).toEqual([{ ...row, price: 1.5, stock: 45, min_stock: 10 }]);
+      expect(result).toEqual([{ ...row, price: 1.5, stock: 45, min_stock: 10, tax_rate: 0.16 }]);
+    });
+
+    it('usa 18 % y sin categoría si la base aún no tiene esas columnas', async () => {
+      const legacy = { id: 'p1', name: 'Leche', sku: '750100', category: 'Lácteos', price: '1.50', stock: '45', min_stock: null };
+      respondWith({ data: [legacy], error: null });
+      const [p] = await products.listProducts();
+      expect(p).toMatchObject({ category_id: null, tax_rate: 0.18 });
     });
 
     it('permite ordenar por stock', async () => {
@@ -86,7 +93,7 @@ describe('products service', () => {
   });
 
   describe('escritura', () => {
-    const input = { name: 'Pan', sku: '750200', category: 'Panadería', price: 2.1, stock: 8, min_stock: 12 };
+    const input = { name: 'Pan', sku: '750200', category_id: 'c2', price: 2.1, stock: 8, min_stock: 12, tax_rate: 0.18 };
 
     it('createProduct inserta el producto', async () => {
       respondWith({ data: null, error: null });

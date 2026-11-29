@@ -14,6 +14,7 @@ import { toast } from '../store/useToastStore';
 import { findProductBySku, searchProducts } from '../services/products';
 import { generateInvoicePDF } from '../utils/invoiceGenerator';
 import { calculatePayment, generateMockNcf, validateInvoiceCustomer } from '../utils/invoiceHelpers';
+import { commonTaxRate } from '../utils/taxLabel';
 import type { InvoiceType, PaymentMethod, Product } from '../types';
 
 const MIN_SEARCH_LENGTH = 2;
@@ -185,6 +186,7 @@ const Billing = () => {
   };
 
   const totals = getTotals();
+  const cartTaxRate = commonTaxRate(cart.map(i => i.tax_rate), taxRate);
   const shiftStarted = Boolean(cashStatus?.id);
 
   return (
@@ -225,7 +227,7 @@ const Billing = () => {
         <div className="w-full xl:w-96 flex flex-col gap-6">
           <CheckoutSummary
             totals={totals}
-            taxRate={taxRate}
+            taxRate={cartTaxRate}
             paymentMethod={paymentMethod}
             onPaymentMethodChange={setPaymentMethod}
             onConfirm={handleCheckout}
