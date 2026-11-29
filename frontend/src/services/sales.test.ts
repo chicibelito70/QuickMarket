@@ -21,7 +21,7 @@ describe('sales service', () => {
   });
 
   it('createSale envía el payload al backend y devuelve la respuesta', async () => {
-    const response = { message: 'ok', saleId: 's1', subtotal: 3, tax: 0.54, total: 3.54 };
+    const response = { message: 'ok', saleId: 's1', ncf: 'T-00000001', invoiceType: 'normal', subtotal: 3, tax: 0.54, total: 3.54 };
     post.mockResolvedValue({ data: response });
     const payload = {
       items: [{ product_id: 'p1', quantity: 2 }],

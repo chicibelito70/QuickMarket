@@ -99,7 +99,7 @@ describe('useBillingStore', () => {
 
   describe('completeSale', () => {
     it('envía el contrato que espera el backend y vacía el carrito', async () => {
-      post.mockResolvedValue({ data: { saleId: 's1', subtotal: 5.1, tax: 0.92, total: 6.02 } });
+      post.mockResolvedValue({ data: { saleId: 's1', ncf: 'T-00000001', subtotal: 5.1, tax: 0.92, total: 6.02 } });
       store().addToCart(leche);
       store().updateQuantity('p1', 2);
       store().addToCart(pan);
@@ -107,7 +107,7 @@ describe('useBillingStore', () => {
       const result = await store().completeSale('card');
 
       // Los totales del resultado son los del servidor, no los calculados en el navegador.
-      expect(result).toEqual({ success: true, saleId: 's1', totals: { subtotal: 5.1, tax: 0.92, total: 6.02 } });
+      expect(result).toEqual({ success: true, saleId: 's1', ncf: 'T-00000001', totals: { subtotal: 5.1, tax: 0.92, total: 6.02 } });
       expect(post).toHaveBeenCalledWith('/api/sales', {
         items: [
           { product_id: 'p1', quantity: 2 },
@@ -144,22 +144,24 @@ describe('useBillingStore', () => {
     });
   });
 
-  it('envía el tipo de comprobante, el NCF y los datos del cliente sin espacios', async () => {
-    post.mockResolvedValue({ data: { saleId: 's2' } });
+  it('envía el tipo de comprobante y el cliente sin espacios, y devuelve el NCF del servidor', async () => {
+    post.mockResolvedValue({ data: { saleId: 's2', ncf: 'B0100000123', subtotal: 1.5, tax: 0.27, total: 1.77 } });
     store().addToCart(leche);
 
-    await store().completeSale('cash', {
+    const result = await store().completeSale('cash', {
       invoiceType: 'fiscal',
-      ncf: 'B0100000123',
       customer: { name: '  Ferretería Sol  ', rnc: ' 101-0000-1 ' },
     });
 
-    expect(post.mock.calls[0][1]).toMatchObject({
+    const body = post.mock.calls[0][1];
+    expect(body).toMatchObject({
       invoice_type: 'fiscal',
-      ncf: 'B0100000123',
       customer_name: 'Ferretería Sol',
       customer_rnc: '101-0000-1',
     });
+    // El NCF ya no lo genera el navegador.
+    expect(body).not.toHaveProperty('ncf');
+    expect(result).toMatchObject({ success: true, saleId: 's2', ncf: 'B0100000123' });
   });
 
   it('no envía cliente vacío en un ticket normal', async () => {

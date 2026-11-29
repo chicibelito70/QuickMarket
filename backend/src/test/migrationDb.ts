@@ -19,6 +19,10 @@ const SUPABASE_STUB = `
   CREATE ROLE anon NOLOGIN;
   CREATE ROLE authenticated NOLOGIN;
   CREATE ROLE service_role NOLOGIN BYPASSRLS;
+  -- Como en Supabase: los roles de la API reciben permisos sobre las tablas de public
+  -- y RLS decide qué filas ven.
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
   CREATE SCHEMA auth;
   CREATE TABLE auth.users (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -64,6 +68,26 @@ export const columnsOf = async (db: PGlite, table: string): Promise<string[]> =>
     [table],
   );
   return rows.map(r => r.column_name);
+};
+
+/**
+ * Ejecuta `fn` con el rol y el usuario indicados (como lo haría PostgREST con un JWT)
+ * y luego vuelve al superusuario.
+ */
+export const asRole = async <T>(
+  db: PGlite,
+  role: 'anon' | 'authenticated' | 'service_role',
+  userId: string | null,
+  fn: () => Promise<T>,
+): Promise<T> => {
+  await db.query(`SELECT set_config('request.jwt.claim.sub', $1, false)`, [userId ?? '']);
+  await db.exec(`SET ROLE ${role}`);
+  try {
+    return await fn();
+  } finally {
+    await db.exec('RESET ROLE');
+    await db.query(`SELECT set_config('request.jwt.claim.sub', '', false)`);
+  }
 };
 
 /** Mensaje y SQLSTATE del error de una consulta que debe fallar. */

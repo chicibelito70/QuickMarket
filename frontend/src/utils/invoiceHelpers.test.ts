@@ -1,13 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculatePayment, generateMockNcf, validateInvoiceCustomer } from './invoiceHelpers';
-
-describe('generateMockNcf', () => {
-  it('usa el prefijo de cada tipo y 7 dígitos', () => {
-    expect(generateMockNcf('fiscal', 0.0000123)).toBe('B01000000012');
-    expect(generateMockNcf('consumidor', 0.5)).toBe('B02000500000');
-    expect(generateMockNcf('normal', 0.999999)).toBe('T-0999999');
-  });
-});
+import { calculatePayment, validateInvoiceCustomer } from './invoiceHelpers';
 
 describe('validateInvoiceCustomer', () => {
   it('exige nombre y RNC para crédito fiscal', () => {

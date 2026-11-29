@@ -16,11 +16,10 @@ const optionalText = (max: number) =>
 export const createSaleSchema = z.object({
   items: z.array(saleItemSchema).min(1, 'El carrito está vacío').max(200),
   payment_method: z.enum(['cash', 'card', 'transfer']).default('cash'),
-  ncf: optionalText(19),
   invoice_type: z.enum(['normal', 'fiscal', 'consumidor']).default('normal'),
   customer_name: optionalText(150).transform(v => v ?? 'Venta Mostrador'),
   customer_rnc: optionalText(20),
-  // subtotal, tax y total del cliente se ignoran: los calcula el servidor.
+  // subtotal, tax, total y ncf del cliente se ignoran: los asigna el servidor.
 }).superRefine((sale, ctx) => {
   if (sale.invoice_type === 'fiscal' && (!sale.customer_rnc || sale.customer_name === 'Venta Mostrador')) {
     ctx.addIssue({

@@ -1,6 +1,6 @@
 import { api } from '../lib/api';
 import { supabase } from '../lib/supabase';
-import type { CreateSalePayload, Sale, SaleDetail, SaleItem } from '../types';
+import type { CreateSalePayload, InvoiceType, Sale, SaleDetail, SaleItem } from '../types';
 
 type SaleRow = Omit<Sale, 'subtotal' | 'tax_amount' | 'total_amount'> & {
   subtotal: number | string | null;
@@ -24,6 +24,9 @@ const normalizeSale = (row: SaleRow): Sale => ({
 export interface CreateSaleResponse {
   message: string;
   saleId: string;
+  /** NCF o folio consecutivo asignado por la base de datos. */
+  ncf: string;
+  invoiceType: InvoiceType;
   subtotal: number;
   tax: number;
   total: number;

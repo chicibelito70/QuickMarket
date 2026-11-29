@@ -13,6 +13,13 @@ interface ProductPriceRow {
   tax_rate: number | string | null;
 }
 
+/** Fila que devuelve `create_sale` (RETURNS TABLE). */
+interface CreateSaleRow {
+  sale_id: string;
+  ncf: string;
+  sequence_number: number | string;
+}
+
 interface ProductPricing {
   price: number;
   taxRate: number | null;
@@ -37,8 +44,8 @@ const loadPricing = async (productIds: string[]): Promise<Map<string, ProductPri
  *
  * El cliente solo indica qué productos y cuántos. El servidor lee los precios de la
  * base de datos y calcula subtotal, impuesto y total; los montos del cuerpo se ignoran.
- * La función SQL `create_sale` valida el stock, inserta la venta y sus líneas y
- * descuenta el inventario en una sola transacción.
+ * La función SQL `create_sale` valida el stock, asigna el NCF consecutivo, inserta la venta
+ * y sus líneas y descuenta el inventario en una sola transacción.
  */
 export const createSale = async (req: Request, res: Response) => {
   const input = parseInput(createSaleSchema, req.body);
@@ -63,7 +70,6 @@ export const createSale = async (req: Request, res: Response) => {
     p_tax_amount: totals.tax,
     p_total_amount: totals.total,
     p_payment_method: input.payment_method,
-    p_ncf: input.ncf ?? null,
     p_invoice_type: input.invoice_type,
     p_customer_name: input.customer_name,
     p_customer_rnc: input.customer_rnc ?? null,
@@ -71,10 +77,15 @@ export const createSale = async (req: Request, res: Response) => {
 
   if (error) throw mapBusinessError(error);
 
+  const sale = (Array.isArray(data) ? data[0] : data) as CreateSaleRow | null;
+  if (!sale?.sale_id) throw new Error('create_sale no devolvió la venta');
+
   // Se devuelven los montos calculados para que el ticket muestre exactamente lo registrado.
   res.status(201).json({
     message: 'Sale completed successfully',
-    saleId: data,
+    saleId: sale.sale_id,
+    ncf: sale.ncf,
+    invoiceType: input.invoice_type,
     subtotal: totals.subtotal,
     tax: totals.tax,
     total: totals.total,
