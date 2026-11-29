@@ -9,6 +9,8 @@
 
 | `20261129000200_atomic_sale_sequences.sql` | Tarea 7: `invoice_sequences` y NCF consecutivo asignado por `create_sale` en la misma transacción; solo el backend (`service_role`) puede ejecutar `create_sale` y `create_purchase`; se quita el INSERT directo en `sales` y `sale_items`. |
 
+| `20261129000300_search_indexes_soft_delete.sql` | Tarea 8: borrado lógico de productos (`is_deleted`, `deleted_at`, `deleted_by`), SKU único solo entre activos, índices `pg_trgm` para la búsqueda por nombre o SKU, y `create_sale` / `create_purchase` rechazan productos dados de baja. |
+
 Todas son idempotentes y **no borran datos**: se pueden aplicar sobre una base nueva o sobre
 la base actual de producción, y volver a ejecutar sin errores.
 
@@ -48,6 +50,22 @@ WHERE code = 'B01';
 
 Cuando se agota `max_number` o pasa `valid_until`, la venta se rechaza con un 409 y un mensaje claro.
 Las ventas anteriores conservan el NCF provisional que generaba el navegador (`sequence_code` en NULL).
+
+### Borrado lógico de productos (tarea 8)
+
+- "Eliminar" en Inventario marca `is_deleted = true`. El producto desaparece del catálogo, del
+  POS, de compras y de los reportes de inventario, pero las ventas y compras pasadas lo siguen
+  mostrando con su nombre. Antes, borrar un producto con ventas fallaba por la FK de `sale_items`.
+- Desde la API ya no se puede hacer `DELETE` sobre `products` (solo `service_role`).
+- El SKU de un producto dado de baja queda libre para un producto nuevo.
+- Para restaurar: `UPDATE products SET is_deleted = false WHERE id = '...'` (falla si su SKU ya
+  lo usa otro producto activo).
+
+### Búsqueda
+
+`pg_trgm` (esquema `extensions`) con índices GIN parciales en `products.name` y `products.sku`
+para las búsquedas `ILIKE '%texto%'` del POS y de Compras. Las pruebas verifican con `EXPLAIN`
+sobre 5.000 productos que el plan usa esos índices.
 
 ## Cómo aplicarlas
 

@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { supabase } from '../lib/supabase';
-import { notFound, unauthorized } from '../lib/httpError';
+import { conflict, notFound, unauthorized } from '../lib/httpError';
 import { mapBusinessError } from '../lib/dbErrors';
 import { parseInput } from '../lib/validation';
 import { getTaxRate } from '../config/tax';
@@ -9,8 +9,10 @@ import { calculateSaleTotals, mergeLines, type PricedLine } from '../services/sa
 
 interface ProductPriceRow {
   id: string;
+  name: string;
   price: number | string;
   tax_rate: number | string | null;
+  is_deleted?: boolean | null;
 }
 
 /** Fila que devuelve `create_sale` (RETURNS TABLE). */
@@ -25,12 +27,19 @@ interface ProductPricing {
   taxRate: number | null;
 }
 
-/** Lee el precio y el ITBIS actuales de cada producto. Lanza 404 si alguno no existe. */
+/**
+ * Lee el precio y el ITBIS actuales de cada producto.
+ * Lanza 404 si alguno no existe y 409 si fue dado de baja.
+ */
 const loadPricing = async (productIds: string[]): Promise<Map<string, ProductPricing>> => {
-  const { data, error } = await supabase.from('products').select('id, price, tax_rate').in('id', productIds);
+  const { data, error } = await supabase.from('products').select('id, name, price, tax_rate, is_deleted').in('id', productIds);
   if (error) throw error;
 
-  const pricing = new Map(((data ?? []) as ProductPriceRow[]).map(p => [p.id, {
+  const rows = (data ?? []) as ProductPriceRow[];
+  const deleted = rows.find(p => p.is_deleted);
+  if (deleted) throw conflict(`El producto "${deleted.name}" fue dado de baja y no se puede vender.`);
+
+  const pricing = new Map(rows.map(p => [p.id, {
     price: Number(p.price),
     taxRate: p.tax_rate === null || p.tax_rate === undefined ? null : Number(p.tax_rate),
   }]));
