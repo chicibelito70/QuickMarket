@@ -32,10 +32,12 @@ export const normalizeProduct = (row: ProductRow): Product => ({
 export const isLowStock = (product: Pick<Product, 'stock' | 'min_stock'>): boolean =>
   product.stock <= (product.min_stock || DEFAULT_MIN_STOCK);
 
+/** Productos activos (los dados de baja no aparecen en el catálogo, el POS ni los reportes de inventario). */
 export const listProducts = async (orderBy: 'name' | 'stock' = 'name'): Promise<Product[]> => {
   const { data, error } = await supabase
     .from('products')
     .select('*')
+    .eq('is_deleted', false)
     .order(orderBy, { ascending: true });
   if (error) throw error;
   return ((data ?? []) as ProductRow[]).map(normalizeProduct);
@@ -49,17 +51,19 @@ export const searchProducts = async (term: string, limit = 5): Promise<Product[]
     .from('products')
     .select('*')
     .or(`name.ilike.%${clean}%,sku.ilike.%${clean}%`)
+    .eq('is_deleted', false)
     .limit(limit);
   if (error) throw error;
   return ((data ?? []) as ProductRow[]).map(normalizeProduct);
 };
 
-/** Busca un producto por SKU exacto. Devuelve null si no existe. */
+/** Busca un producto activo por SKU exacto. Devuelve null si no existe o fue dado de baja. */
 export const findProductBySku = async (sku: string): Promise<Product | null> => {
   const { data, error } = await supabase
     .from('products')
     .select('*')
     .eq('sku', sku.trim())
+    .eq('is_deleted', false)
     .maybeSingle();
   if (error) throw error;
   return data ? normalizeProduct(data as ProductRow) : null;
@@ -75,7 +79,11 @@ export const updateProduct = async (id: string, input: ProductInput): Promise<vo
   if (error) throw error;
 };
 
+/**
+ * Da de baja un producto (borrado lógico). Deja de aparecer en el catálogo y el POS,
+ * pero las ventas y compras pasadas lo siguen mostrando. El SKU queda libre.
+ */
 export const deleteProduct = async (id: string): Promise<void> => {
-  const { error } = await supabase.from('products').delete().eq('id', id);
+  const { error } = await supabase.from('products').update({ is_deleted: true }).eq('id', id);
   if (error) throw error;
 };

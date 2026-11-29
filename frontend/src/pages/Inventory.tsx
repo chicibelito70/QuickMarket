@@ -94,9 +94,10 @@ const Inventory = () => {
   };
 
   const handleDeleteProduct = async ({ id, name }: Product) => {
-    if (!window.confirm(`¿Estás seguro de eliminar "${name}"?`)) return;
+    if (!window.confirm(`¿Dar de baja "${name}"? Dejará de aparecer en el catálogo y en el punto de venta; las ventas anteriores lo conservan.`)) return;
     try {
       await deleteProduct(id);
+      toast.success(`"${name}" dado de baja.`);
       await fetchProducts();
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err));

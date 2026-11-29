@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 
 export const SUPABASE_DIR = resolve(__dirname, '../../../supabase');
 export const MIGRATIONS_DIR = join(SUPABASE_DIR, 'migrations');
@@ -33,13 +34,15 @@ const SUPABASE_STUB = `
     SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
   $$;
   CREATE PUBLICATION supabase_realtime;
+  CREATE SCHEMA extensions;
   GRANT USAGE ON SCHEMA public, auth TO anon, authenticated, service_role;
   GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
 `;
 
 /** Base nueva con el stub de Supabase y, opcionalmente, migraciones y seed aplicados. */
 export const createDb = async (opts: { migrations?: string[] | 'all'; seed?: boolean } = {}) => {
-  const db = new PGlite();
+  // pg_trgm viene incluido en Supabase; en PGlite se carga como extensión.
+  const db = new PGlite({ extensions: { pg_trgm } });
   await db.exec(SUPABASE_STUB);
 
   const files = opts.migrations === undefined || opts.migrations === 'all' ? migrationFiles() : opts.migrations;

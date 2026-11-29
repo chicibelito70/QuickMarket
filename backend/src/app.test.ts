@@ -215,6 +215,16 @@ describe('app', () => {
       expect(rpcArgs().p_items).toEqual([{ product_id: PRODUCT_ID, quantity: 3, unit_price: 1.5, total_price: 4.5 }]);
     });
 
+    it('responde 409 si un producto fue dado de baja y no registra la venta', async () => {
+      authAs('cashier', { tables: { products: { data: [{ id: PRODUCT_ID, name: 'Leche', price: '1.50', tax_rate: '0.18', is_deleted: true }], error: null } } });
+
+      const res = await request(app).post('/api/sales').set(BEARER).send(body);
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('El producto "Leche" fue dado de baja y no se puede vender.');
+      expect(supabase.rpc).not.toHaveBeenCalled();
+    });
+
     it('responde 404 si un producto no existe y no registra la venta', async () => {
       authAs('cashier', { tables: { products: { data: [], error: null } } });
 

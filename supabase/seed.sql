@@ -17,4 +17,5 @@ FROM (VALUES
   ('Agua 500ml',           '750600', 'Bebidas',   0.60, 200, 24, 0.18)
 ) AS v(name, sku, category, price, stock, min_stock, tax_rate)
 JOIN public.categories c ON lower(trim(c.name)) = lower(v.category)
-ON CONFLICT (sku) DO NOTHING;
+-- El SKU es único solo entre productos activos (índice parcial products_sku_active_key).
+ON CONFLICT (sku) WHERE is_deleted = false DO NOTHING;

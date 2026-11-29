@@ -115,6 +115,33 @@ describe('products service', () => {
     });
   });
 
+  describe('borrado lógico', () => {
+    const eqCalls = () => query.calls.filter(c => c.method === 'eq').map(c => c.args);
+
+    it('listProducts, searchProducts y findProductBySku excluyen los productos dados de baja', async () => {
+      respondWith({ data: [], error: null });
+      await products.listProducts();
+      expect(eqCalls()).toContainEqual(['is_deleted', false]);
+
+      respondWith({ data: [], error: null });
+      await products.searchProducts('leche');
+      expect(eqCalls()).toContainEqual(['is_deleted', false]);
+
+      respondWith({ data: null, error: null });
+      await products.findProductBySku('750100');
+      expect(eqCalls()).toEqual([['sku', '750100'], ['is_deleted', false]]);
+    });
+
+    it('deleteProduct marca is_deleted en vez de borrar la fila', async () => {
+      respondWith({ data: null, error: null });
+      await products.deleteProduct('p1');
+
+      expect(query.argsOf('update')).toEqual([{ is_deleted: true }]);
+      expect(query.argsOf('eq')).toEqual(['id', 'p1']);
+      expect(query.argsOf('delete')).toBeUndefined();
+    });
+  });
+
   it('isLowStock usa 10 como mínimo cuando no hay min_stock', () => {
     expect(products.isLowStock({ stock: 10, min_stock: 0 })).toBe(true);
     expect(products.isLowStock({ stock: 11, min_stock: 0 })).toBe(false);

@@ -18,6 +18,8 @@ export interface Product {
   image_url?: string | null;
   created_at?: string;
   updated_at?: string;
+  /** Borrado lógico. Las consultas del catálogo ya excluyen los borrados. */
+  is_deleted?: boolean;
 }
 
 /** Datos editables de un producto. */
