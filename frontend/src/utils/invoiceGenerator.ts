@@ -1,8 +1,11 @@
 import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
-import { Product } from '../store/useBillingStore';
+import autoTable from 'jspdf-autotable';
+import type { CartItem } from '../store/useBillingStore';
+import type { PaymentMethod } from '../types';
+import { formatTaxRate } from '../lib/tax';
+import { getLastTableY } from './pdf';
 
-export const generateInvoicePDF = (cart: Product[], totals: { subtotal: number, tax: number, total: number }, saleId: string, paymentMethod: string) => {
+export const generateInvoicePDF = (cart: CartItem[], totals: { subtotal: number, tax: number, total: number, taxRate: number }, saleId: string, paymentMethod: PaymentMethod) => {
   const doc = new jsPDF({
     unit: 'mm',
     format: [80, 200] // Thermal printer format (80mm width)
@@ -30,7 +33,7 @@ export const generateInvoicePDF = (cart: Product[], totals: { subtotal: number, 
     `$${(item.price * (item.quantity ?? 0)).toFixed(2)}`
   ]);
 
-  (doc as any).autoTable({
+  autoTable(doc, {
     startY: 45,
     margin: { left: 5, right: 5 },
     head: [['Item', 'Cant', 'Total']],
@@ -45,7 +48,7 @@ export const generateInvoicePDF = (cart: Product[], totals: { subtotal: number, 
     }
   });
 
-  const finalY = (doc as any).lastAutoTable.finalY + 5;
+  const finalY = getLastTableY(doc, 45) + 5;
 
   const totalsY = finalY;
   doc.setFontSize(8);
@@ -53,7 +56,7 @@ export const generateInvoicePDF = (cart: Product[], totals: { subtotal: number, 
   doc.text(`Subtotal:`, 45, totalsY);
   doc.text(`$${totals.subtotal.toFixed(2)}`, 75, totalsY, { align: 'right' });
   
-  doc.text(`IVA (15%):`, 45, totalsY + 4);
+  doc.text(`IVA (${formatTaxRate(totals.taxRate)}):`, 45, totalsY + 4);
   doc.text(`$${totals.tax.toFixed(2)}`, 75, totalsY + 4, { align: 'right' });
 
   // Divider before total

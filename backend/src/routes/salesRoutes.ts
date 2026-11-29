@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { createSale } from '../controllers/salesController';
 import { authenticate } from '../middleware/authMiddleware';
+import { asyncHandler } from '../middleware/asyncHandler';
 
 const router = Router();
 
-// All sales routes require authentication
+// Todas las rutas de ventas requieren autenticación
 router.use(authenticate);
 
-router.post('/', createSale);
+router.post('/', asyncHandler(createSale));
 
 export default router;

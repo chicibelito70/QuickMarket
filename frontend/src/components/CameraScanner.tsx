@@ -16,12 +16,28 @@ const CameraScanner: React.FC<CameraScannerProps> = ({ onScan, onClose }) => {
   const [isInsecure, setIsInsecure] = useState(false);
   const hasScanned = useRef(false);
 
+  // Guardamos los callbacks en refs para que la cámara no se reinicie
+  // cada vez que el componente padre se vuelve a renderizar.
+  const onScanRef = useRef(onScan);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onScanRef.current = onScan;
+    onCloseRef.current = onClose;
+  });
+
   const stopScanner = useCallback(async (s: Html5Qrcode) => {
     try {
       if (s.isScanning) await s.stop();
       s.clear();
     } catch (_) { /* ignore */ }
   }, []);
+
+  const handleClose = useCallback(async () => {
+    if (scannerRef.current) {
+      await stopScanner(scannerRef.current);
+    }
+    onCloseRef.current();
+  }, [stopScanner]);
 
   const startScanner = useCallback(async () => {
     setStatus('starting');
@@ -62,7 +78,7 @@ const CameraScanner: React.FC<CameraScannerProps> = ({ onScan, onClose }) => {
       const onScanSuccess = (decodedText: string) => {
         if (hasScanned.current) return;
         hasScanned.current = true;
-        onScan(decodedText);
+        onScanRef.current(decodedText);
         handleClose();
       };
 
@@ -83,10 +99,10 @@ const CameraScanner: React.FC<CameraScannerProps> = ({ onScan, onClose }) => {
       }
 
       setStatus('active');
-    } catch (err: any) {
+    } catch (err) {
       console.error("Scanner Error:", err);
       setStatus('error');
-      const msg = err?.message || '';
+      const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
       if (msg.includes('Permission') || msg.includes('permission')) {
         setErrorMsg('Permiso de cámara denegado. Permítelo en la configuración del navegador.');
       } else if (msg.includes('NotFound') || msg.includes('device')) {
@@ -95,7 +111,7 @@ const CameraScanner: React.FC<CameraScannerProps> = ({ onScan, onClose }) => {
         setErrorMsg(msg || 'No se pudo iniciar la cámara. Intenta de nuevo.');
       }
     }
-  }, [onScan, stopScanner]);
+  }, [stopScanner, handleClose]);
 
   useEffect(() => {
     startScanner();
@@ -103,13 +119,6 @@ const CameraScanner: React.FC<CameraScannerProps> = ({ onScan, onClose }) => {
       if (scannerRef.current) stopScanner(scannerRef.current);
     };
   }, [startScanner, stopScanner]);
-
-  const handleClose = async () => {
-    if (scannerRef.current) {
-      await stopScanner(scannerRef.current);
-    }
-    onClose();
-  };
 
   return (
     // Backdrop

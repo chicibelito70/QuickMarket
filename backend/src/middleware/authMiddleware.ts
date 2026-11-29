@@ -1,35 +1,32 @@
-import { Request, Response, NextFunction } from 'express';
+import type { User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { unauthorized } from '../lib/httpError';
+import { asyncHandler } from './asyncHandler';
 
-// Extend Express Request type to include user
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      user?: any;
+      user?: User;
     }
   }
 }
 
-export const authenticate = async (req: Request, res: Response, next: NextFunction) => {
+/** Valida el Bearer token con Supabase Auth y deja el usuario en `req.user`. */
+export const authenticate = asyncHandler(async (req, _res, next) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Falta el token de autorización' });
+    throw unauthorized('Falta el token de autorización');
   }
 
-  const token = authHeader.split(' ')[1];
+  const token = authHeader.slice('Bearer '.length).trim();
+  const { data: { user }, error } = await supabase.auth.getUser(token);
 
-  try {
-    const { data: { user }, error } = await supabase.auth.getUser(token);
-
-    if (error || !user) {
-      return res.status(401).json({ error: 'Token inválido o expirado' });
-    }
-
-    req.user = user;
-    next();
-  } catch (err) {
-    console.error('Auth Middleware Error:', err);
-    res.status(500).json({ error: 'Error interno del servidor en autenticación' });
+  if (error || !user) {
+    throw unauthorized('Token inválido o expirado');
   }
-};
+
+  req.user = user;
+  next();
+});

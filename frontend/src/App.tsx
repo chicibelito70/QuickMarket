@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { Package, ShoppingCart, LayoutDashboard, Users, FileText, Settings, LogOut, Sun, Moon, Shield, Menu, X } from 'lucide-react';
+import { Package, ShoppingCart, LayoutDashboard, Users, FileText, LogOut, Sun, Moon, Shield, Menu, X, type LucideIcon } from 'lucide-react';
 
 import Dashboard from './pages/Dashboard';
 import Billing from './pages/Billing';
@@ -10,12 +10,20 @@ import Reports from './pages/Reports';
 import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { Toaster } from './components/Toaster';
 import { useAuthStore } from './store/useAuthStore';
 import { useThemeStore } from './store/useThemeStore';
 import { supabase } from './lib/supabase';
 
 // Layout Component
-const SidebarItem = ({ icon: Icon, label, href, onClick }: any) => {
+interface SidebarItemProps {
+  icon: LucideIcon;
+  label: string;
+  href: string;
+  onClick?: () => void;
+}
+
+const SidebarItem = ({ icon: Icon, label, href, onClick }: SidebarItemProps) => {
   const location = useLocation();
   const active = location.pathname === href;
   
@@ -240,6 +248,7 @@ function App() {
 
   return (
     <Router>
+      <Toaster />
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/reset-password" element={<ResetPassword />} />

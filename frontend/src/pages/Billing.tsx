@@ -1,33 +1,36 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Plus, Minus, Trash2, CreditCard, Banknote, QrCode, Receipt, ShoppingCart, Package, AlertTriangle, Loader2, Camera } from 'lucide-react';
+import { ShoppingCart, AlertTriangle } from 'lucide-react';
 import CameraScanner from '../components/CameraScanner';
-import { useBillingStore, Product } from '../store/useBillingStore';
-import { useAuthStore } from '../store/useAuthStore';
-import { supabase } from '../lib/supabase';
+import { ProductSearch } from '../components/billing/ProductSearch';
+import { CartList } from '../components/billing/CartList';
+import { CheckoutSummary, InvoiceInfo } from '../components/billing/CheckoutSummary';
+import { useBillingStore } from '../store/useBillingStore';
+import { findProductBySku, searchProducts } from '../services/products';
 import { generateInvoicePDF } from '../utils/invoiceGenerator';
+import type { PaymentMethod, Product } from '../types';
+
+const MIN_SEARCH_LENGTH = 2;
+const SEARCH_DEBOUNCE_MS = 300;
 
 const Billing = () => {
-  const { 
-    cart, 
-    addToCart, 
-    removeFromCart, 
-    updateQuantity, 
-    clearCart, 
-    getSubtotal, 
-    getTax, 
-    getTotal,
+  const {
+    cart,
+    addToCart,
+    removeFromCart,
+    updateQuantity,
+    getTotals,
     isProcessing,
-    completeSale
+    completeSale,
+    taxRate
   } = useBillingStore();
-  const { user } = useAuthStore();
 
   const [barcode, setBarcode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [invoiceInfo, setInvoiceInfo] = useState<{ folder: string; fileName: string } | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer'>('cash');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [invoiceInfo, setInvoiceInfo] = useState<InvoiceInfo | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [showResults, setShowResults] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
@@ -37,42 +40,47 @@ const Billing = () => {
     barcodeInputRef.current?.focus();
   }, []);
 
-  // Search as you type
+  // Búsqueda mientras se escribe, con debounce. Ignora respuestas que llegan tarde.
   useEffect(() => {
-    const searchProducts = async () => {
-      if (barcode.length < 2) {
-        setSearchResults([]);
-        setShowResults(false);
-        return;
-      }
+    if (barcode.length < MIN_SEARCH_LENGTH) {
+      setSearchResults([]);
+      setShowResults(false);
+      return;
+    }
 
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .or(`name.ilike.%${barcode}%,sku.ilike.%${barcode}%`)
-        .limit(5);
-
-      if (!error && data) {
-        setSearchResults(data);
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchProducts(barcode);
+        if (cancelled) return;
+        setSearchResults(results);
         setShowResults(true);
+      } catch (err) {
+        console.error('Error searching products:', err);
       }
-    };
+    }, SEARCH_DEBOUNCE_MS);
 
-    const debounce = setTimeout(searchProducts, 300);
-    return () => clearTimeout(debounce);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [barcode]);
 
-  const handleSelectProduct = (product: any) => {
-    addToCart(product);
+  const resetSearch = () => {
     setBarcode('');
     setShowResults(false);
+  };
+
+  const handleSelectProduct = (product: Product) => {
+    addToCart(product);
+    resetSearch();
     barcodeInputRef.current?.focus();
   };
 
   const handleCameraScan = (code: string) => {
     setShowCamera(false);
     setBarcode(code);
-    // Trigger search immediately after state update
+    // Enviar el formulario después de que se actualice el estado
     setTimeout(() => {
       formRef.current?.requestSubmit();
     }, 50);
@@ -81,8 +89,8 @@ const Billing = () => {
   const handleBarcodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!barcode.trim()) return;
-    
-    // If there is exactly one result, select it
+
+    // Si hay exactamente un resultado, se selecciona
     if (searchResults.length === 1) {
       handleSelectProduct(searchResults[0]);
       return;
@@ -93,20 +101,15 @@ const Billing = () => {
     setSuccess(false);
 
     try {
-      const { data, error: sbError } = await supabase
-        .from('products')
-        .select('*')
-        .eq('sku', barcode)
-        .single();
-
-      if (sbError || !data) {
+      const product = await findProductBySku(barcode);
+      if (!product) {
         setError('Producto no encontrado.');
       } else {
-        addToCart(data as Product);
-        setBarcode('');
-        setShowResults(false);
+        addToCart(product);
+        resetSearch();
       }
     } catch (err) {
+      console.error('Error finding product by SKU:', err);
       setError('Error al conectar con el servidor.');
     } finally {
       setLoading(false);
@@ -116,279 +119,89 @@ const Billing = () => {
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
-    
+
     setError(null);
-    
-    // Capture totals before cart is potentially cleared on success
+
+    // Guardar carrito y totales antes de que se vacíe el carrito
     const currentCart = [...cart];
-    const subtotal = getSubtotal();
-    const tax = getTax();
-    const total = getTotal();
+    const totals = getTotals();
 
     const result = await completeSale(paymentMethod);
-    
+
     if (result.success) {
       setSuccess(true);
-      // Generate and download PDF organized by date folder
       const info = generateInvoicePDF(
-        currentCart, 
-        { subtotal, tax, total }, 
+        currentCart,
+        { ...totals, taxRate },
         `INV-${Date.now().toString().slice(-6)}`,
         paymentMethod
       );
       setInvoiceInfo(info);
-      
+
       setTimeout(() => { setSuccess(false); setInvoiceInfo(null); }, 6000);
     } else {
-      setError(result.error || 'Error al procesar la venta');
+      setError(result.error);
     }
   };
 
   return (
     <>
-    <div className="p-4 lg:p-8 flex flex-col lg:flex-row gap-8 lg:h-[calc(100vh-64px)] lg:overflow-hidden transition-colors duration-300">
-      {/* Left side: Cart and Scanning */}
-      <div className="flex-1 flex flex-col gap-6 lg:overflow-hidden">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col gap-4 transition-colors duration-300">
-          <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tight flex items-center gap-3">
-            <ShoppingCart className="text-primary-600" size={24} />
-            Nueva Venta
-          </h2>
-          <form ref={formRef} onSubmit={handleBarcodeSubmit} className="relative group">
-            <Search 
-              className={`absolute left-4 top-1/2 -translate-y-1/2 transition-all duration-300 ${
-                barcode ? 'text-primary-500 scale-110' : 'text-slate-400'
-              }`} 
-              size={20} 
-            />
-            <input 
-              ref={barcodeInputRef}
-              type="text" 
-              placeholder="Escanear código de barras o ingresar SKU..." 
+      <div className="p-4 lg:p-8 flex flex-col lg:flex-row gap-8 lg:h-[calc(100vh-64px)] lg:overflow-hidden transition-colors duration-300">
+        {/* Izquierda: escaneo y carrito */}
+        <div className="flex-1 flex flex-col gap-6 lg:overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col gap-4 transition-colors duration-300">
+            <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tight flex items-center gap-3">
+              <ShoppingCart className="text-primary-600" size={24} />
+              Nueva Venta
+            </h2>
+            <ProductSearch
               value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
-              className={`w-full pl-12 pr-4 py-4 border rounded-xl outline-none transition-all text-lg font-medium text-slate-900 dark:text-white placeholder:text-slate-400 ${
-                barcode 
-                  ? 'bg-white dark:bg-slate-800 border-primary-500 ring-4 ring-primary-50 dark:ring-primary-900/20 shadow-lg shadow-primary-50 dark:shadow-none' 
-                  : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-primary-500 focus:bg-white dark:focus:bg-slate-800'
-              }`}
+              onChange={setBarcode}
+              onSubmit={handleBarcodeSubmit}
+              loading={loading}
+              results={searchResults}
+              showResults={showResults}
+              onSelect={handleSelectProduct}
+              onOpenCamera={() => setShowCamera(true)}
+              inputRef={barcodeInputRef}
+              formRef={formRef}
             />
-            {loading && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 animate-spin text-primary-600" size={20} />}
-            
-            {/* Search Results Dropdown */}
-            {showResults && searchResults.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                <div className="p-2 border-b border-slate-50 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-2">Resultados encontrados</span>
-                </div>
-                <div className="max-h-60 overflow-y-auto">
-                  {searchResults.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => handleSelectProduct(p)}
-                      className="w-full flex items-center justify-between p-3 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700 last:border-0"
-                    >
-                      <div className="flex flex-col">
-                        <span className="font-bold text-slate-800 dark:text-white">{p.name}</span>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">SKU: {p.sku}</span>
-                      </div>
-                      <div className="text-right">
-                        <span className="font-black text-primary-600 dark:text-primary-400">${p.price.toFixed(2)}</span>
-                        <div className={`text-[10px] font-bold ${p.stock > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                          {p.stock > 0 ? `${p.stock} disp.` : 'Agotado'}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </form>
-          <div className="flex gap-2">
-            <button className="flex-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-6 py-3 rounded-lg font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center justify-center gap-2">
-              <Search size={20} />
-              <span className="whitespace-nowrap">Buscador</span>
-            </button>
-            {/* Camera scan button — only on mobile/touch screens */}
-            <button
-              type="button"
-              onClick={() => setShowCamera(true)}
-              className="md:hidden flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 active:scale-95 text-white px-5 py-3 rounded-lg font-bold transition-all shadow-lg shadow-primary-200 dark:shadow-primary-900/30"
-              title="Escanear con cámara"
-            >
-              <Camera size={20} />
-              <span className="whitespace-nowrap text-sm">Cámara</span>
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-2 rounded-lg text-sm flex items-center gap-2">
-            <AlertTriangle size={16} />
-            {error}
-          </div>
-        )}
-
-        {/* Cart List */}
-        <div className="flex-1 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col min-h-[400px] xl:min-h-0">
-          <div className="px-4 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex justify-between items-center text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-wider">
-            <span>Contenido del Carrito</span>
-            <span className="lg:mr-32">{cart.length} items</span>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 bg-white dark:bg-slate-900 rounded-b-xl">
-            {cart.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-2 py-10">
-                <ShoppingCart size={48} strokeWidth={1} />
-                <p className="font-medium dark:text-slate-500">El carrito está vacío</p>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {cart.map((item) => (
-                  <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-lg gap-4 transition-colors">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-slate-50 dark:bg-slate-900 rounded flex items-center justify-center text-slate-400 shrink-0">
-                        <Package size={20} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-bold text-slate-800 dark:text-slate-200 truncate text-sm">{item.name}</p>
-                        <p className="text-[10px] text-slate-400 font-mono italic">{item.barcode || 'N/A'}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between sm:justify-end gap-6">
-                      <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-900 px-2 py-1 rounded-lg">
-                        <button 
-                          onClick={() => updateQuantity(item.id, (item.quantity || 0) - 1)}
-                          className="p-1 hover:text-primary-600"
-                        >
-                          <Minus size={14} />
-                        </button>
-                        <span className="w-6 text-center font-bold text-slate-700 dark:text-slate-300 text-sm">{item.quantity}</span>
-                        <button 
-                          onClick={() => updateQuantity(item.id, (item.quantity || 0) + 1)}
-                          className="p-1 hover:text-primary-600"
-                        >
-                          <Plus size={14} />
-                        </button>
-                      </div>
-                      <div className="text-right min-w-[70px]">
-                        <p className="font-bold text-slate-800 dark:text-slate-200 text-sm">${(item.price * (item.quantity || 0)).toFixed(2)}</p>
-                        <p className="text-[10px] text-slate-400">${item.price.toFixed(2)} c/u</p>
-                      </div>
-                      <button 
-                        onClick={() => removeFromCart(item.id)}
-                        className="text-slate-300 hover:text-red-500 transition-colors"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Right Column: Checkout Summary */}
-      <div className="w-full xl:w-96 flex flex-col gap-6">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24">
-          <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 border-b dark:border-slate-800 pb-4">
-            <Receipt className="text-primary-600" size={20} />
-            Finalizar Venta
-          </h3>
-          
-          <div className="space-y-3">
-            <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-              <span>Subtotal</span>
-              <span className="font-medium dark:text-slate-200">${getSubtotal().toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-              <span>Impuestos (15%)</span>
-              <span className="font-medium dark:text-slate-200">${getTax().toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between text-xl font-black text-slate-900 dark:text-white pt-2 border-t dark:border-slate-800">
-              <span>TOTAL</span>
-              <span className="text-primary-600 dark:text-primary-400 tracking-tighter">${getTotal().toFixed(2)}</span>
-            </div>
-          </div>
-          <div className="space-y-3">
-            <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Método de Pago</p>
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
-              <button 
-                onClick={() => setPaymentMethod('cash')}
-                className={`flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all ${
-                  paymentMethod === 'cash' 
-                    ? 'bg-primary-600 text-white shadow-lg shadow-primary-200 dark:shadow-primary-900/30' 
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Banknote size={18} />
-                Efectivo
-              </button>
-              <button 
-                onClick={() => setPaymentMethod('card')}
-                className={`flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all ${
-                  paymentMethod === 'card' 
-                    ? 'bg-primary-600 text-white shadow-lg shadow-primary-200 dark:shadow-primary-900/30' 
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <CreditCard size={18} />
-                Tarjeta
-              </button>
-              <button 
-                onClick={() => setPaymentMethod('transfer')}
-                className={`flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all col-span-2 lg:col-span-1 ${
-                  paymentMethod === 'transfer' 
-                    ? 'bg-primary-600 text-white shadow-lg shadow-primary-200 dark:shadow-primary-900/30' 
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <QrCode size={18} />
-                Transf.
-              </button>
-            </div>
-          </div>
-
-          <button 
-            disabled={cart.length === 0 || isProcessing}
-            onClick={handleCheckout}
-            className="w-full bg-slate-900 dark:bg-primary-600 text-white py-4 rounded-xl font-black text-sm uppercase tracking-widest hover:opacity-90 disabled:bg-slate-200 disabled:text-slate-400 transition-all shadow-xl shadow-slate-200 dark:shadow-none"
-          >
-            {isProcessing ? 'Procesando...' : 'Confirmar Todo'}
-          </button>
-
-          {success && (
-            <div className="p-4 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/30 rounded-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2">
-              <div className="w-8 h-8 rounded-full bg-green-500 flex items-center justify-center text-white shrink-0">
-                <Receipt size={16} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-green-800 dark:text-green-200 font-bold text-sm">¡Venta Exitosa!</p>
-                <p className="text-green-600 dark:text-green-400 text-xs">Factura descargada correctamente.</p>
-                {invoiceInfo && (
-                  <p className="text-green-500 dark:text-green-500 text-[10px] font-mono mt-1 truncate">
-                    📁 {invoiceInfo.folder}/{invoiceInfo.fileName}
-                  </p>
-                )}
-              </div>
+          {error && (
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-600 px-4 py-2 rounded-lg text-sm flex items-center gap-2">
+              <AlertTriangle size={16} />
+              {error}
             </div>
           )}
+
+          <CartList items={cart} onChangeQuantity={updateQuantity} onRemove={removeFromCart} />
+        </div>
+
+        {/* Derecha: resumen de cobro */}
+        <div className="w-full xl:w-96 flex flex-col gap-6">
+          <CheckoutSummary
+            totals={getTotals()}
+            taxRate={taxRate}
+            paymentMethod={paymentMethod}
+            onPaymentMethodChange={setPaymentMethod}
+            onConfirm={handleCheckout}
+            canConfirm={cart.length > 0}
+            isProcessing={isProcessing}
+            success={success}
+            invoiceInfo={invoiceInfo}
+          />
         </div>
       </div>
-    </div>
 
-    {/* Camera scanner modal — only opens on mobile */}
-    {showCamera && (
-      <CameraScanner
-        onScan={handleCameraScan}
-        onClose={() => setShowCamera(false)}
-      />
-    )}
-  </>
+      {/* Escáner con cámara: solo se abre en móvil */}
+      {showCamera && (
+        <CameraScanner
+          onScan={handleCameraScan}
+          onClose={() => setShowCamera(false)}
+        />
+      )}
+    </>
   );
 };
 

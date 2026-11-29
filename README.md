@@ -52,10 +52,13 @@
 QuickMarket/
 ├── frontend/             # Aplicación React + Vite
 │   ├── src/
-│   │   ├── components/   # Componentes reutilizables (Modales, Layout)
+│   │   ├── components/   # Componentes reutilizables (billing/, inventory/, employees/, Toaster)
 │   │   ├── pages/        # Páginas principales (Dashboard, Billing, etc.)
-│   │   ├── store/        # Estado global con Zustand
-│   │   └── lib/          # Configuración de clientes (Supabase)
+│   │   ├── services/     # Acceso a datos: Supabase y API (products, categories, sales, employees)
+│   │   ├── store/        # Estado global con Zustand (auth, carrito, tema, toasts)
+│   │   ├── types/        # Tipos compartidos (Product, Sale, Employee...)
+│   │   ├── utils/        # Cálculo de totales y generación de PDF
+│   │   └── lib/          # Clientes (Supabase, API), configuración, errores y búsqueda
 ├── backend/              # API Express (Middlewares y Controladores)
 │   ├── src/
 │   │   ├── controllers/  # Lógica de negocio (Creación empleados, Ventas)
@@ -70,10 +73,14 @@ QuickMarket/
 
 ### 1. Variables de Entorno (.env)
 
+Cada proyecto incluye un `.env.example`. Cópialo como `.env` y completa los valores.
+
 **Frontend (`/frontend/.env`):**
 ```env
 VITE_SUPABASE_URL=tu_url_supabase
 VITE_SUPABASE_ANON_KEY=tu_clave_anon_supabase
+VITE_API_URL=http://localhost:3000   # opcional; si falta, usa el host actual en el puerto 3000
+VITE_TAX_RATE=0.15                   # opcional; fracción entre 0 y 1, por defecto 0.15 (15 %)
 ```
 
 **Backend (`/backend/.env`):**
@@ -97,6 +104,21 @@ npm run dev
 cd frontend
 npm install
 npm run dev
+```
+
+**Pruebas del Backend:**
+```bash
+cd backend
+npm test          # pruebas
+npm run lint
+npm run typecheck
+```
+
+**Pruebas del Frontend:**
+```bash
+cd frontend
+npm test          # una ejecución (la que corre el CI)
+npm run test:watch
 ```
 
 ---

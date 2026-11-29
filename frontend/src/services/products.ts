@@ -1,0 +1,75 @@
+import { supabase } from '../lib/supabase';
+import { sanitizeSearchTerm } from '../lib/search';
+import type { Product, ProductInput } from '../types';
+
+/** Fila tal como la devuelve PostgREST: los DECIMAL pueden llegar como texto. */
+type ProductRow = Omit<Product, 'price' | 'stock' | 'min_stock'> & {
+  price: number | string | null;
+  stock: number | string | null;
+  min_stock: number | string | null;
+};
+
+const toNumber = (value: number | string | null | undefined, fallback = 0): number => {
+  const n = typeof value === 'string' ? parseFloat(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? n : fallback;
+};
+
+export const DEFAULT_MIN_STOCK = 10;
+
+export const normalizeProduct = (row: ProductRow): Product => ({
+  ...row,
+  price: toNumber(row.price),
+  stock: toNumber(row.stock),
+  min_stock: toNumber(row.min_stock, DEFAULT_MIN_STOCK),
+});
+
+export const isLowStock = (product: Pick<Product, 'stock' | 'min_stock'>): boolean =>
+  product.stock <= (product.min_stock || DEFAULT_MIN_STOCK);
+
+export const listProducts = async (orderBy: 'name' | 'stock' = 'name'): Promise<Product[]> => {
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .order(orderBy, { ascending: true });
+  if (error) throw error;
+  return ((data ?? []) as ProductRow[]).map(normalizeProduct);
+};
+
+/** Busca por nombre o SKU (coincidencia parcial). Devuelve [] si el texto queda vacío. */
+export const searchProducts = async (term: string, limit = 5): Promise<Product[]> => {
+  const clean = sanitizeSearchTerm(term);
+  if (!clean) return [];
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .or(`name.ilike.%${clean}%,sku.ilike.%${clean}%`)
+    .limit(limit);
+  if (error) throw error;
+  return ((data ?? []) as ProductRow[]).map(normalizeProduct);
+};
+
+/** Busca un producto por SKU exacto. Devuelve null si no existe. */
+export const findProductBySku = async (sku: string): Promise<Product | null> => {
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .eq('sku', sku.trim())
+    .maybeSingle();
+  if (error) throw error;
+  return data ? normalizeProduct(data as ProductRow) : null;
+};
+
+export const createProduct = async (input: ProductInput): Promise<void> => {
+  const { error } = await supabase.from('products').insert([input]);
+  if (error) throw error;
+};
+
+export const updateProduct = async (id: string, input: ProductInput): Promise<void> => {
+  const { error } = await supabase.from('products').update(input).eq('id', id);
+  if (error) throw error;
+};
+
+export const deleteProduct = async (id: string): Promise<void> => {
+  const { error } = await supabase.from('products').delete().eq('id', id);
+  if (error) throw error;
+};

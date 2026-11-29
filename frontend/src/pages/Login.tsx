@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { LogIn, ShoppingBag, AlertCircle, Loader2, Mail, Lock, User, ArrowRight, X, CheckCircle } from 'lucide-react';
+import { getErrorMessage } from '../lib/errors';
+import { findEmailByUsername } from '../services/auth';
+import { LogIn, ShoppingBag, AlertCircle, Loader2, Mail, Lock, User, X, CheckCircle } from 'lucide-react';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -26,16 +28,11 @@ const Login = () => {
 
       // If it doesn't look like an email, it's likely a username
       if (!identifier.includes('@')) {
-        const { data, error: profileError } = await supabase
-          .from('profiles')
-          .select('email')
-          .eq('username', identifier)
-          .maybeSingle();
-
-        if (profileError || !data) {
+        const email = await findEmailByUsername(identifier).catch(() => null);
+        if (!email) {
           throw new Error('Usuario no encontrado. Verifica tu nombre de usuario o usa tu correo.');
         }
-        emailToUse = data.email;
+        emailToUse = email;
       }
 
       const { error: authError } = await supabase.auth.signInWithPassword({
@@ -51,8 +48,8 @@ const Login = () => {
       }
 
       navigate('/');
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(getErrorMessage(err, 'No se pudo iniciar sesión.'));
       setLoading(false);
     }
   };

@@ -1,30 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { Search, Plus, Package, AlertTriangle, MoreVertical, Loader2, Filter, Trash2, Tag } from 'lucide-react';
-import { supabase } from '../lib/supabase';
-
-interface Product {
-  id: string;
-  name: string;
-  sku: string;
-  category: string;
-  price: number | string;
-  stock: number | string;
-  min_stock: number | string;
-}
-
-interface Category {
-  id: string;
-  name: string;
-}
-
-const INITIAL_FORM_STATE = {
-  name: '',
-  sku: '',
-  category: '',
-  price: '',
-  stock: '',
-  min_stock: '10'
-};
+import React, { useState, useEffect, useCallback } from 'react';
+import { Search, Plus, Loader2, Tag } from 'lucide-react';
+import { ProductTable } from '../components/inventory/ProductTable';
+import { ProductFormModal } from '../components/inventory/ProductFormModal';
+import { ProductFormState, EMPTY_PRODUCT_FORM, toProductInput } from '../components/inventory/productForm';
+import { CategoryModal } from '../components/inventory/CategoryModal';
+import { createProduct, deleteProduct, listProducts, updateProduct, DEFAULT_MIN_STOCK } from '../services/products';
+import { createCategory, deleteCategory, listCategories } from '../services/categories';
+import { getErrorMessage } from '../lib/errors';
+import { toast } from '../store/useToastStore';
+import type { Category, Product } from '../types';
 
 const Inventory = () => {
   const [products, setProducts] = useState<Product[]>([]);
@@ -32,139 +16,125 @@ const Inventory = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
-  
-  // Modals state
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
-  
-  // Form states
-  const [editingProduct, setEditingProduct] = useState<string | null>(null);
-  const [formData, setFormData] = useState(INITIAL_FORM_STATE);
+
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [formData, setFormData] = useState<ProductFormState>(EMPTY_PRODUCT_FORM);
   const [newCatName, setNewCatName] = useState('');
-  
+
   const [saving, setSaving] = useState(false);
   const [savingCat, setSavingCat] = useState(false);
 
-  useEffect(() => {
-    fetchData();
+  const fetchProducts = useCallback(async () => {
+    try {
+      setProducts(await listProducts());
+    } catch (err) {
+      console.error('Error products:', err);
+      toast.error(getErrorMessage(err, 'No se pudieron cargar los productos'));
+    }
   }, []);
 
-  const fetchData = async () => {
-    setLoading(true);
-    await Promise.all([fetchProducts(), fetchCategories()]);
-    setLoading(false);
-  };
-
-  const fetchProducts = async () => {
-    const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .order('name', { ascending: true });
-
-    if (error) console.error('Error products:', error);
-    else setProducts(data || []);
-  };
-
-  const fetchCategories = async () => {
-    const { data, error } = await supabase
-      .from('categories')
-      .select('*')
-      .order('name', { ascending: true });
-
-    if (error) console.error('Error categories:', error);
-    else {
-      setCategories(data || []);
-      if (data && data.length > 0 && !formData.category) {
-        setFormData(prev => ({ ...prev, category: data[0].name }));
+  const fetchCategories = useCallback(async () => {
+    try {
+      const data = await listCategories();
+      setCategories(data);
+      if (data.length > 0) {
+        setFormData(prev => (prev.category ? prev : { ...prev, category: data[0].name }));
       }
+    } catch (err) {
+      console.error('Error categories:', err);
+      toast.error(getErrorMessage(err, 'No se pudieron cargar las categorías'));
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      await Promise.all([fetchProducts(), fetchCategories()]);
+      setLoading(false);
+    };
+    load();
+  }, [fetchProducts, fetchCategories]);
 
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatName.trim()) return;
-    
+
     setSavingCat(true);
-    const { error } = await supabase
-      .from('categories')
-      .insert([{ name: newCatName.trim() }]);
-    
-    if (error) {
-      alert('Error: ' + error.message);
-    } else {
+    try {
+      await createCategory(newCatName);
       setNewCatName('');
-      fetchCategories();
+      await fetchCategories();
+    } catch (err) {
+      toast.error('Error: ' + getErrorMessage(err));
+    } finally {
+      setSavingCat(false);
     }
-    setSavingCat(false);
   };
 
-  const handleDeleteCategory = async (id: string, name: string) => {
-    if (window.confirm(`¿Eliminar categoría "${name}"? Los productos con esta categoría no se borrarán.`)) {
-      const { error } = await supabase.from('categories').delete().eq('id', id);
-      if (error) alert('Error: ' + error.message);
-      else fetchCategories();
+  const handleDeleteCategory = async ({ id, name }: Category) => {
+    if (!window.confirm(`¿Eliminar categoría "${name}"? Los productos con esta categoría no se borrarán.`)) return;
+    try {
+      await deleteCategory(id);
+      await fetchCategories();
+    } catch (err) {
+      toast.error('Error: ' + getErrorMessage(err));
     }
   };
 
   const handleOpenModal = (product?: Product) => {
     if (product) {
-      setEditingProduct(product.id);
+      setEditingProductId(product.id);
       setFormData({
         name: product.name,
         sku: product.sku,
         category: product.category || (categories[0]?.name || ''),
         price: product.price.toString(),
         stock: product.stock.toString(),
-        min_stock: (product.min_stock || 10).toString()
+        min_stock: (product.min_stock || DEFAULT_MIN_STOCK).toString()
       });
     } else {
-      setEditingProduct(null);
-      setFormData({ ...INITIAL_FORM_STATE, category: categories[0]?.name || '' });
+      setEditingProductId(null);
+      setFormData({ ...EMPTY_PRODUCT_FORM, category: categories[0]?.name || '' });
     }
     setIsModalOpen(true);
   };
 
-  const handleDeleteProduct = async (id: string, name: string) => {
-    if (window.confirm(`¿Estás seguro de eliminar "${name}"?`)) {
-      const { error } = await supabase.from('products').delete().eq('id', id);
-      if (error) alert('Error: ' + error.message);
-      else fetchProducts();
+  const handleDeleteProduct = async ({ id, name }: Product) => {
+    if (!window.confirm(`¿Estás seguro de eliminar "${name}"?`)) return;
+    try {
+      await deleteProduct(id);
+      await fetchProducts();
+    } catch (err) {
+      toast.error('Error: ' + getErrorMessage(err));
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-
-    const productData = {
-      name: formData.name,
-      sku: formData.sku,
-      category: formData.category,
-      price: parseFloat(formData.price),
-      stock: parseInt(formData.stock),
-      min_stock: parseInt(formData.min_stock)
-    };
+    const input = toProductInput(formData);
 
     try {
-      if (editingProduct) {
-        const { error } = await supabase.from('products').update(productData).eq('id', editingProduct);
-        if (error) throw error;
+      if (editingProductId) {
+        await updateProduct(editingProductId, input);
       } else {
-        const { error } = await supabase.from('products').insert([productData]);
-        if (error) throw error;
+        await createProduct(input);
       }
       setIsModalOpen(false);
-      fetchProducts();
-    } catch (err: any) {
-      alert('Error: ' + err.message);
+      await fetchProducts();
+    } catch (err) {
+      toast.error('Error: ' + getErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
+  const term = searchTerm.toLowerCase();
   const filteredProducts = products.filter(p => {
-    const matchesSearch = (p.name?.toLowerCase().includes(searchTerm.toLowerCase())) || 
-                         (p.sku?.toLowerCase().includes(searchTerm.toLowerCase()));
+    const matchesSearch = p.name?.toLowerCase().includes(term) || p.sku?.toLowerCase().includes(term);
     const matchesCategory = filterCategory === 'all' || p.category === filterCategory;
     return matchesSearch && matchesCategory;
   });
@@ -185,14 +155,14 @@ const Inventory = () => {
           <p className="text-slate-500 dark:text-slate-400 text-sm">Gestiona productos y categorías</p>
         </div>
         <div className="flex gap-3">
-          <button 
+          <button
             onClick={() => setIsCategoryModalOpen(true)}
             className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-4 py-2 rounded-lg font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors border border-slate-200 dark:border-slate-700"
           >
             <Tag size={18} />
             <span className="hidden sm:inline">Categorías</span>
           </button>
-          <button 
+          <button
             onClick={() => handleOpenModal()}
             className="flex items-center gap-2 bg-primary-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-primary-700 transition-colors shadow-lg shadow-primary-100"
           >
@@ -206,15 +176,15 @@ const Inventory = () => {
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap gap-4 items-center">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-3 top-2.5 text-slate-400" size={18} />
-            <input 
-              type="text" 
-              placeholder="Buscar..." 
+            <input
+              type="text"
+              placeholder="Buscar..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-10 pr-4 py-2 w-full border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
             />
           </div>
-          <select 
+          <select
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
             className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
@@ -223,124 +193,32 @@ const Inventory = () => {
             {categories.map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
           </select>
         </div>
-        
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500">
-              <tr>
-                <th className="px-6 py-4">Producto</th>
-                <th className="px-6 py-4">Categoría</th>
-                <th className="px-6 py-4 text-center">Precio</th>
-                <th className="px-6 py-4 text-center">Stock</th>
-                <th className="px-6 py-4 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredProducts.map(product => (
-                <tr key={product.id} className="hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
-                  <td className="px-6 py-4 font-bold text-slate-900 dark:text-white">
-                    {product.name}
-                    <div className="text-[10px] text-slate-400 font-mono uppercase">{product.sku}</div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider">
-                      {product.category || 'VARIOS'}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 font-bold text-center text-slate-900 dark:text-white">${(Number(product.price) || 0).toFixed(2)}</td>
-                  <td className="px-6 py-4 text-center">
-                    <span className={`font-bold ${(Number(product.stock) || 0) <= (Number(product.min_stock) || 10) ? 'text-red-600' : 'text-slate-700 dark:text-slate-300'}`}>
-                      {product.stock}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <button onClick={() => handleOpenModal(product)} className="p-2 text-slate-400 hover:text-primary-600"><MoreVertical size={18} /></button>
-                    <button onClick={() => handleDeleteProduct(product.id, product.name)} className="p-2 text-slate-200 dark:text-slate-700 hover:text-red-500"><Trash2 size={18} /></button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+
+        <ProductTable products={filteredProducts} onEdit={handleOpenModal} onDelete={handleDeleteProduct} />
       </div>
 
-      {/* Categories Modal */}
       {isCategoryModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl shadow-xl border dark:border-slate-800">
-            <div className="p-6 border-b dark:border-slate-800 flex justify-between items-center">
-              <h2 className="text-xl font-bold dark:text-white">Gobernar Categorías</h2>
-              <button onClick={() => setIsCategoryModalOpen(false)}><Plus size={24} className="rotate-45 text-slate-400" /></button>
-            </div>
-            <div className="p-6 space-y-4">
-              <form onSubmit={handleAddCategory} className="flex gap-2">
-                <input 
-                  type="text" 
-                  value={newCatName}
-                  onChange={(e) => setNewCatName(e.target.value)}
-                  placeholder="Nueva categoría..."
-                  className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-sm text-slate-900 dark:text-white"
-                />
-                <button 
-                  disabled={savingCat}
-                  className="bg-primary-600 text-white p-2 rounded-lg hover:bg-primary-700"
-                >
-                  {savingCat ? <Loader2 className="animate-spin" size={18} /> : <Plus size={18} />}
-                </button>
-              </form>
-              <div className="max-h-60 overflow-y-auto space-y-2">
-                {categories.map(cat => (
-                  <div key={cat.id} className="flex justify-between items-center p-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg group">
-                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{cat.name}</span>
-                    <button onClick={() => handleDeleteCategory(cat.id, cat.name)} className="text-slate-300 hover:text-red-500"><Trash2 size={16} /></button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
+        <CategoryModal
+          categories={categories}
+          newName={newCatName}
+          saving={savingCat}
+          onNewNameChange={setNewCatName}
+          onAdd={handleAddCategory}
+          onDelete={handleDeleteCategory}
+          onClose={() => setIsCategoryModalOpen(false)}
+        />
       )}
 
-      {/* Product Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl border dark:border-slate-800">
-            <div className="p-6 border-b dark:border-slate-800 flex justify-between items-center">
-              <h2 className="text-xl font-bold dark:text-white">{editingProduct ? 'Editar Producto' : 'Nuevo Producto'}</h2>
-              <button onClick={() => setIsModalOpen(false)}><Plus size={24} className="rotate-45 text-slate-400" /></button>
-            </div>
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2 space-y-1">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Nombre</label>
-                  <input required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">SKU</label>
-                  <input required value={formData.sku} onChange={(e) => setFormData({...formData, sku: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Categoría</label>
-                  <select value={formData.category} onChange={(e) => setFormData({...formData, category: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white">
-                    {categories.map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Precio</label>
-                  <input required type="number" step="0.01" value={formData.price} onChange={(e) => setFormData({...formData, price: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Stock</label>
-                  <input required type="number" value={formData.stock} onChange={(e) => setFormData({...formData, stock: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-2.5 dark:text-white" />
-                </div>
-              </div>
-              <div className="flex gap-3 pt-6 border-t dark:border-slate-800">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-2.5 border dark:border-slate-700 rounded-lg font-bold dark:text-white">Cancelar</button>
-                <button type="submit" disabled={saving} className="flex-1 bg-primary-600 text-white py-2.5 rounded-lg font-bold shadow-lg shadow-primary-500/20">{saving ? <Loader2 className="animate-spin mx-auto" size={20} /> : editingProduct ? 'Actualizar' : 'Crear'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ProductFormModal
+          isEditing={editingProductId !== null}
+          form={formData}
+          categories={categories}
+          saving={saving}
+          onChange={setFormData}
+          onSubmit={handleSubmit}
+          onClose={() => setIsModalOpen(false)}
+        />
       )}
     </div>
   );
