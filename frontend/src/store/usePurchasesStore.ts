@@ -1,13 +1,10 @@
 import { create } from 'zustand';
-import { supabase } from '../lib/supabase';
+import { getErrorMessage } from '../lib/errors';
+import { createPurchase, uploadReceipt } from '../services/purchases';
+import type { Product } from '../types';
 
-export interface PurchaseProduct {
-  id: string;
-  name: string;
-  sku: string;
-  category: string;
-  stock: number;
-}
+/** Lo que necesita la lista de compra de un producto del catálogo. */
+export type PurchaseProduct = Pick<Product, 'id' | 'name' | 'sku' | 'category' | 'stock'> & { price?: number };
 
 export interface PurchaseCartItem extends PurchaseProduct {
   quantity: number;
@@ -15,8 +12,11 @@ export interface PurchaseCartItem extends PurchaseProduct {
   new_selling_price: number;
 }
 
+export type CompletePurchaseResult = { success: true } | { success: false; error: string };
+
 interface PurchasesState {
   cart: PurchaseCartItem[];
+  isProcessing: boolean;
   addToCart: (product: PurchaseProduct) => void;
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
@@ -24,72 +24,48 @@ interface PurchasesState {
   updateSellingPrice: (productId: string, price: number) => void;
   clearCart: () => void;
   getTotal: () => number;
-  
-  isProcessing: boolean;
-  completePurchase: (supplierName: string, receiptFile: File | null) => Promise<{ success: boolean; error?: string }>;
+  completePurchase: (supplierName: string, receiptFile: File | null) => Promise<CompletePurchaseResult>;
 }
+
+const updateItem = (cart: PurchaseCartItem[], id: string, patch: Partial<PurchaseCartItem>) =>
+  cart.map(item => (item.id === id ? { ...item, ...patch } : item));
 
 export const usePurchasesStore = create<PurchasesState>((set, get) => ({
   cart: [],
-  
+  isProcessing: false,
+
   addToCart: (product) => {
-    set((state) => {
-      const existing = state.cart.find(item => item.id === product.id);
-      if (existing) {
-        return {
-          cart: state.cart.map(item =>
-            item.id === product.id 
-              ? { ...item, quantity: item.quantity + 1 }
-              : item
-          )
-        };
-      }
-      // Initialize new_selling_price to existing product.price or 0 if undefined
-      const currentPrice = (product as any).price || 0;
-      return { cart: [...state.cart, { ...product, quantity: 1, unit_cost: 0, new_selling_price: currentPrice }] };
-    });
+    const { cart } = get();
+    const existing = cart.find(item => item.id === product.id);
+    if (existing) {
+      set({ cart: updateItem(cart, product.id, { quantity: existing.quantity + 1 }) });
+      return;
+    }
+    set({ cart: [...cart, { ...product, quantity: 1, unit_cost: 0, new_selling_price: product.price ?? 0 }] });
   },
 
-  removeFromCart: (productId) => {
-    set((state) => ({
-      cart: state.cart.filter(item => item.id !== productId)
-    }));
-  },
+  removeFromCart: (productId) => set({ cart: get().cart.filter(item => item.id !== productId) }),
 
   updateQuantity: (productId, quantity) => {
-    if (quantity < 1) return;
-    set((state) => ({
-      cart: state.cart.map(item =>
-        item.id === productId ? { ...item, quantity } : item
-      )
-    }));
+    if (!Number.isFinite(quantity) || quantity < 1) return;
+    set({ cart: updateItem(get().cart, productId, { quantity: Math.floor(quantity) }) });
   },
 
   updateUnitCost: (productId, unit_cost) => {
-    if (unit_cost < 0) return;
-    set((state) => ({
-      cart: state.cart.map(item =>
-        item.id === productId ? { ...item, unit_cost } : item
-      )
-    }));
+    if (!Number.isFinite(unit_cost) || unit_cost < 0) return;
+    set({ cart: updateItem(get().cart, productId, { unit_cost }) });
   },
 
   updateSellingPrice: (productId, price) => {
-    if (price < 0) return;
-    set((state) => ({
-      cart: state.cart.map(item =>
-        item.id === productId ? { ...item, new_selling_price: price } : item
-      )
-    }));
+    if (!Number.isFinite(price) || price < 0) return;
+    set({ cart: updateItem(get().cart, productId, { new_selling_price: price }) });
   },
 
   clearCart: () => set({ cart: [] }),
 
-  getTotal: () => {
-    return get().cart.reduce((total, item) => total + (item.quantity * item.unit_cost), 0);
-  },
-
-  isProcessing: false,
+  /** Total en centavos para evitar errores de coma flotante. */
+  getTotal: () =>
+    get().cart.reduce((cents, item) => cents + Math.round(item.quantity * item.unit_cost * 100), 0) / 100,
 
   completePurchase: async (supplierName, receiptFile) => {
     const { cart, getTotal } = get();
@@ -98,62 +74,25 @@ export const usePurchasesStore = create<PurchasesState>((set, get) => ({
 
     set({ isProcessing: true });
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('No autenticado');
-
-      let receipt_url = '';
-
-      // Upload image if provided
-      if (receiptFile) {
-        const fileExt = receiptFile.name.split('.').pop();
-        const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
-        
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from('receipts')
-          .upload(fileName, receiptFile);
-          
-        if (uploadError) throw uploadError;
-
-        const { data: { publicUrl } } = supabase.storage
-          .from('receipts')
-          .getPublicUrl(fileName);
-          
-        receipt_url = publicUrl;
-      }
-
-      const payload = {
-        supplier_name: supplierName,
+      const receipt_url = receiptFile ? await uploadReceipt(receiptFile) : undefined;
+      await createPurchase({
+        supplier_name: supplierName.trim(),
         total_cost: getTotal(),
-        receipt_url,
+        ...(receipt_url ? { receipt_url } : {}),
         items: cart.map(item => ({
           product_id: item.id,
           quantity: item.quantity,
           unit_cost: item.unit_cost,
-          new_selling_price: item.new_selling_price
-        }))
-      };
-
-      const apiUrl = import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3000`;
-      
-      const res = await fetch(`${apiUrl}/api/purchases`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`
-        },
-        body: JSON.stringify(payload)
+          new_selling_price: item.new_selling_price,
+        })),
       });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Error al guardar la compra');
-      }
-
-      set({ cart: [], isProcessing: false });
+      set({ cart: [] });
       return { success: true };
-    } catch (error: any) {
+    } catch (error) {
+      console.error('Error completing purchase:', error);
+      return { success: false, error: getErrorMessage(error, 'Error al guardar la compra') };
+    } finally {
       set({ isProcessing: false });
-      return { success: false, error: error.message };
     }
-  }
+  },
 }));

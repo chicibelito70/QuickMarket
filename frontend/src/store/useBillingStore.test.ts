@@ -96,7 +96,7 @@ describe('useBillingStore', () => {
 
       const result = await store().completeSale('card');
 
-      expect(result).toEqual({ success: true });
+      expect(result).toEqual({ success: true, saleId: 's1' });
       expect(post).toHaveBeenCalledWith('/api/sales', {
         items: [
           { product_id: 'p1', quantity: 2, price: 1.5 },
@@ -106,6 +106,7 @@ describe('useBillingStore', () => {
         tax: 0.77,
         total: 5.87,
         payment_method: 'card',
+        invoice_type: 'normal',
       });
       const body = post.mock.calls[0][1];
       expect(body).not.toHaveProperty('userId');
@@ -130,6 +131,36 @@ describe('useBillingStore', () => {
       expect(store().cart).toHaveLength(1);
       expect(store().isProcessing).toBe(false);
     });
+  });
+
+  it('envía el tipo de comprobante, el NCF y los datos del cliente sin espacios', async () => {
+    post.mockResolvedValue({ data: { saleId: 's2' } });
+    store().addToCart(leche);
+
+    await store().completeSale('cash', {
+      invoiceType: 'fiscal',
+      ncf: 'B0100000123',
+      customer: { name: '  Ferretería Sol  ', rnc: ' 101-0000-1 ' },
+    });
+
+    expect(post.mock.calls[0][1]).toMatchObject({
+      invoice_type: 'fiscal',
+      ncf: 'B0100000123',
+      customer_name: 'Ferretería Sol',
+      customer_rnc: '101-0000-1',
+    });
+  });
+
+  it('no envía cliente vacío en un ticket normal', async () => {
+    post.mockResolvedValue({ data: { saleId: 's3' } });
+    store().addToCart(leche);
+
+    await store().completeSale('cash', { customer: { name: '   ', rnc: '' } });
+
+    const body = post.mock.calls[0][1];
+    expect(body.invoice_type).toBe('normal');
+    expect(body).not.toHaveProperty('customer_name');
+    expect(body).not.toHaveProperty('customer_rnc');
   });
 
   it('usa un mensaje genérico si el error no trae mensaje', async () => {

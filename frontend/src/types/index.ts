@@ -34,6 +34,24 @@ export interface Sale {
   total_amount: number;
   payment_method: PaymentMethod;
   created_at: string;
+  invoice_type?: InvoiceType | null;
+  ncf?: string | null;
+  customer_rnc?: string | null;
+}
+
+export interface SaleItem {
+  id: string;
+  product_id: string;
+  quantity: number;
+  unit_price: number;
+  total_price: number;
+  products: { name: string; sku: string } | null;
+}
+
+/** Venta con su cajero y sus líneas, para el reporte detallado. */
+export interface SaleDetail extends Sale {
+  profiles: { full_name: string | null } | null;
+  sale_items: SaleItem[];
 }
 
 /** Cuerpo que espera `POST /api/sales` en el backend. */
@@ -43,6 +61,10 @@ export interface CreateSalePayload {
   tax: number;
   total: number;
   payment_method: PaymentMethod;
+  invoice_type?: InvoiceType;
+  ncf?: string;
+  customer_name?: string;
+  customer_rnc?: string;
 }
 
 /** Empleado (tabla `profiles`). */
@@ -61,6 +83,76 @@ export interface CreateEmployeeInput {
   full_name: string;
   username: string | null;
   role: Role;
+}
+
+/** Tipo de comprobante (DGII, República Dominicana). */
+export type InvoiceType = 'normal' | 'consumidor' | 'fiscal';
+
+export interface SaleCustomer {
+  name?: string;
+  rnc?: string;
+}
+
+export type CashMovementType = 'income' | 'expense' | 'withdrawal';
+
+export interface CashMovement {
+  id: string;
+  type: CashMovementType;
+  amount: number;
+  description: string | null;
+  created_at: string;
+}
+
+/** Estado de la caja del día (`GET /api/cash/status`). */
+export interface CashStatus {
+  id: string | null;
+  opening_balance: number;
+  petty_cash: number;
+  total_cash_sales: number;
+  expected_cash_total: number;
+  status: 'open' | 'closed';
+  movements: CashMovement[];
+  net_movements: number;
+  closed_at?: string | null;
+  real_cash_total?: number | null;
+  difference?: number | null;
+}
+
+export interface PurchaseItemInput {
+  product_id: string;
+  quantity: number;
+  unit_cost: number;
+  new_selling_price?: number;
+}
+
+export interface CreatePurchasePayload {
+  supplier_name: string;
+  total_cost: number;
+  receipt_url?: string;
+  items: PurchaseItemInput[];
+}
+
+/** Compra con sus líneas (`GET /api/purchases`). */
+export interface Purchase {
+  id: string;
+  supplier_name: string;
+  total_cost: number;
+  receipt_url: string | null;
+  created_at: string;
+  purchase_items: {
+    id: string;
+    product_id: string;
+    quantity: number;
+    unit_cost: number;
+    total_cost: number;
+    products: { name: string; sku: string } | null;
+  }[];
+}
+
+export interface PricePoint {
+  date: string;
+  price: number;
+  supplier: string;
 }
 
 export interface UpdateEmployeeInput {

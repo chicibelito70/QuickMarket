@@ -34,10 +34,12 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
 
   let status = 500;
   let message = GENERIC_ERROR_MESSAGE;
+  let details: unknown;
 
   if (err instanceof HttpError) {
     status = err.status;
     message = err.message;
+    details = err.details;
   } else if (isBodyParseError(err)) {
     status = 400;
     message = 'El cuerpo de la petición no es JSON válido';
@@ -53,5 +55,9 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     log.warn({ status, message, ...(detail ? { detail } : {}) }, 'Request rejected');
   }
 
-  res.status(status).json({ error: message, ...(requestId ? { requestId } : {}) });
+  res.status(status).json({
+    error: message,
+    ...(details !== undefined ? { details } : {}),
+    ...(requestId ? { requestId } : {}),
+  });
 };

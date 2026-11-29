@@ -46,26 +46,6 @@ const Inventory = () => {
     } catch (err) {
       console.error('Error categories:', err);
       toast.error(getErrorMessage(err, 'No se pudieron cargar las categorías'));
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const [pd, cd] = await Promise.all([
-        supabase.from('products').select('*').order('name', { ascending: true }),
-        supabase.from('categories').select('*').order('name', { ascending: true })
-      ]);
-      
-      if (pd.data) setProducts(pd.data);
-      if (cd.data) {
-        setCategories(cd.data);
-        // Do not overwrite category if it's already selected in the form
-        if (cd.data.length > 0 && !formData.category) {
-          setFormData(prev => ({ ...prev, category: cd.data![0].name }));
-        }
-      }
-    } catch (err) {
-      console.error('Error fetching inventory data:', err);
-    } finally {
-      setLoading(false);
     }
   }, []);
 
@@ -91,7 +71,6 @@ const Inventory = () => {
       toast.error('Error: ' + getErrorMessage(err));
     } finally {
       setSavingCat(false);
-      fetchData();
     }
   };
 
@@ -102,11 +81,6 @@ const Inventory = () => {
       await fetchCategories();
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err));
-  const handleDeleteCategory = async (id: string, name: string) => {
-    if (window.confirm(`¿Eliminar categoría "${name}"? Los productos con esta categoría no se borrarán.`)) {
-      const { error } = await supabase.from('categories').delete().eq('id', id);
-      if (error) alert('Error: ' + error.message);
-      else fetchData();
     }
   };
 
@@ -135,11 +109,6 @@ const Inventory = () => {
       await fetchProducts();
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err));
-  const handleDeleteProduct = async (id: string, name: string) => {
-    if (window.confirm(`¿Estás seguro de eliminar "${name}"?`)) {
-      const { error } = await supabase.from('products').delete().eq('id', id);
-      if (error) alert('Error: ' + error.message);
-      else fetchData();
     }
   };
 
@@ -158,9 +127,6 @@ const Inventory = () => {
       await fetchProducts();
     } catch (err) {
       toast.error('Error: ' + getErrorMessage(err));
-      fetchData();
-    } catch (err: any) {
-      alert('Error: ' + err.message);
     } finally {
       setSaving(false);
     }

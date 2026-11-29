@@ -1,10 +1,10 @@
+import type { ReactNode } from 'react';
 import { CreditCard, Banknote, QrCode, Receipt, type LucideIcon } from 'lucide-react';
 import { formatTaxRate } from '../../lib/tax';
 import type { PaymentMethod } from '../../types';
 import type { SaleTotals } from '../../utils/saleTotals';
 
 export interface InvoiceInfo {
-  folder: string;
   fileName: string;
 }
 
@@ -18,6 +18,12 @@ interface CheckoutSummaryProps {
   isProcessing: boolean;
   success: boolean;
   invoiceInfo: InvoiceInfo | null;
+  /** Contenido arriba del título (por ejemplo, el balance de caja). */
+  header?: ReactNode;
+  /** Contenido entre los totales y el método de pago (tipo de comprobante). */
+  beforePayment?: ReactNode;
+  /** Contenido entre el método de pago y el botón (efectivo recibido). */
+  afterPayment?: ReactNode;
 }
 
 const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; icon: LucideIcon; extraClass?: string }[] = [
@@ -26,11 +32,14 @@ const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; icon: LucideIcon; 
   { value: 'transfer', label: 'Transf.', icon: QrCode, extraClass: 'col-span-2 lg:col-span-1' },
 ];
 
-/** Panel derecho del POS: totales, método de pago y confirmación. */
+/** Panel derecho del POS: totales, comprobante, método de pago y confirmación. */
 export const CheckoutSummary = ({
   totals, taxRate, paymentMethod, onPaymentMethodChange, onConfirm, canConfirm, isProcessing, success, invoiceInfo,
+  header, beforePayment, afterPayment,
 }: CheckoutSummaryProps) => (
-  <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24">
+  <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 flex flex-col gap-6 sticky top-24 max-h-[calc(100vh-120px)] overflow-y-auto custom-scrollbar">
+    {header}
+
     <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 border-b dark:border-slate-800 pb-4">
       <Receipt className="text-primary-600" size={20} />
       Finalizar Venta
@@ -42,7 +51,7 @@ export const CheckoutSummary = ({
         <dd className="font-medium dark:text-slate-200">${totals.subtotal.toFixed(2)}</dd>
       </div>
       <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-        <dt>Impuestos ({formatTaxRate(taxRate)})</dt>
+        <dt>ITBIS ({formatTaxRate(taxRate)})</dt>
         <dd className="font-medium dark:text-slate-200">${totals.tax.toFixed(2)}</dd>
       </div>
       <div className="flex justify-between text-xl font-black text-slate-900 dark:text-white pt-2 border-t dark:border-slate-800">
@@ -50,6 +59,9 @@ export const CheckoutSummary = ({
         <dd className="text-primary-600 dark:text-primary-400 tracking-tighter">${totals.total.toFixed(2)}</dd>
       </div>
     </dl>
+
+    {beforePayment}
+
     <div className="space-y-3">
       <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Método de Pago</p>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
@@ -72,6 +84,8 @@ export const CheckoutSummary = ({
       </div>
     </div>
 
+    {afterPayment}
+
     <button
       type="button"
       disabled={!canConfirm || isProcessing}
@@ -88,11 +102,9 @@ export const CheckoutSummary = ({
         </div>
         <div className="min-w-0">
           <p className="text-green-800 dark:text-green-200 font-bold text-sm">¡Venta Exitosa!</p>
-          <p className="text-green-600 dark:text-green-400 text-xs">Factura descargada correctamente.</p>
+          <p className="text-green-600 dark:text-green-400 text-xs">La factura se ha generado correctamente.</p>
           {invoiceInfo && (
-            <p className="text-green-500 dark:text-green-500 text-[10px] font-mono mt-1 truncate">
-              📁 {invoiceInfo.folder}/{invoiceInfo.fileName}
-            </p>
+            <p className="text-green-500 dark:text-green-500 text-[10px] font-mono mt-1 truncate">📄 {invoiceInfo.fileName}</p>
           )}
         </div>
       </div>
