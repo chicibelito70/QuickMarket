@@ -16,7 +16,7 @@ module.exports = {
     ],
     // Relaxed rules to allow CI to pass during development
     '@typescript-eslint/no-unused-vars': 'warn',
-    '@typescript-eslint/no-explicit-any': 'warn',
+    '@typescript-eslint/no-explicit-any': 'error',
     'prefer-const': 'warn',
   },
 }

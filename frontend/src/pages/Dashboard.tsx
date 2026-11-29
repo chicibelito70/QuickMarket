@@ -1,12 +1,49 @@
+import { useState, useEffect } from 'react';
+import { DollarSign, ShoppingCart, TrendingUp, AlertTriangle, Loader2, type LucideIcon } from 'lucide-react';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import React, { useState, useEffect } from 'react';
 import { DollarSign, ShoppingCart, Package, TrendingUp, AlertTriangle, Loader2, Users, ArrowRight, Receipt, User, LayoutDashboard, Banknote } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { supabase } from '../lib/supabase';
 import { useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../store/useAuthStore';
+import { listSales } from '../services/sales';
+import { isLowStock, listProducts } from '../services/products';
+
+interface ChartPoint {
+  name: string;
+  sales: number;
+}
+
+interface MetricCardProps {
+  title: string;
+  value: string | number;
+  icon: LucideIcon;
+  color: string;
+  trend?: number;
+}
+
+const MetricCard = ({ title, value, icon: Icon, color, trend }: MetricCardProps) => (
+  <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col gap-4 transition-all hover:shadow-md">
+    <div className="flex justify-between items-start">
+      <div className={`p-3 rounded-xl ${color}`}>
+        <Icon size={24} />
+      </div>
+      {trend && (
+        <span className={`text-xs font-bold px-2 py-1 rounded-full ${trend > 0 ? 'bg-green-100 text-green-700 dark:bg-green-950/30' : 'bg-red-100 text-red-700'}`}>
+          +{trend}%
+        </span>
+      )}
+    </div>
+    <div>
+      <h3 className="text-slate-500 dark:text-slate-400 text-sm font-medium">{title}</h3>
+      <p className="text-2xl font-black text-slate-800 dark:text-white tracking-tight">{value}</p>
+    </div>
+  </div>
+);
 
 const Dashboard = () => {
   const navigate = useNavigate();
+
   const { profile, isLoading: authLoading } = useAuthStore();
   const role = profile?.role || 'cashier';
   const [loading, setLoading] = useState(true);
@@ -17,6 +54,7 @@ const Dashboard = () => {
     lowStockItems: 0,
     growth: 0
   });
+  const [chartData, setChartData] = useState<ChartPoint[]>([]);
   const [chartData, setChartData] = useState<any[]>([]);
   const [recentSales, setRecentSales] = useState<any[]>([]);
 
@@ -36,6 +74,13 @@ const Dashboard = () => {
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
+      const salesData = await listSales();
+
+      const totalValue = salesData.reduce((acc, curr) => acc + curr.total_amount, 0);
+      const ordersCount = salesData.length;
+
+      const productsData = await listProducts();
+      const lowStockCount = productsData.filter(isLowStock).length;
       // Get all sales for general metrics
       const { data: salesData, error: salesError } = await supabase
         .from('sales')

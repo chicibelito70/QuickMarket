@@ -1,28 +1,33 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Download, Table as TableIcon, FilePieChart, Loader2, TrendingUp, ShoppingBag, DollarSign, Package, AlertCircle } from 'lucide-react';
 import React, { useState, useEffect } from 'react';
 import { FileText, Download, Filter, Calendar, Table as TableIcon, FilePieChart, Loader2, TrendingUp, ShoppingBag, DollarSign, Package, AlertCircle, X, CreditCard, User, Hash } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
-import { supabase } from '../lib/supabase';
+import autoTable from 'jspdf-autotable';
+import { listSales } from '../services/sales';
+import { listProducts } from '../services/products';
+import { getErrorMessage } from '../lib/errors';
+import { toast } from '../store/useToastStore';
+import type { Product, Sale } from '../types';
+
+type ReportType = 'sales' | 'inventory';
 
 const Reports = () => {
-  const [reportType, setReportType] = useState('sales');
+  const [reportType, setReportType] = useState<ReportType>('sales');
   const [loading, setLoading] = useState(true);
-  const [sales, setSales] = useState<any[]>([]);
-  const [products, setProducts] = useState<any[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [startDate, setStartDate] = useState(new Date(new Date().setDate(new Date().getDate() - 7)).toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedSale, setSelectedSale] = useState<any | null>(null);
   const [selectedInventoryProduct, setSelectedInventoryProduct] = useState<any | null>(null);
 
-  useEffect(() => {
-    fetchReportData();
-  }, [reportType, startDate, endDate]);
-
-  const fetchReportData = async () => {
+  const fetchReportData = useCallback(async () => {
     setLoading(true);
     try {
       if (reportType === 'sales') {
+        setSales(await listSales({ from: startDate, to: endDate }));
         let query = supabase.from('sales').select('*, profiles(full_name), sale_items(*, products(name, sku))');
         if (startDate) query = query.gte('created_at', `${startDate}T00:00:00`);
         if (endDate) query = query.lte('created_at', `${endDate}T23:59:59`);
@@ -30,16 +35,19 @@ const Reports = () => {
         if (error) throw error;
         setSales(data || []);
       } else {
-        const { data, error } = await supabase.from('products').select('*').order('stock', { ascending: true });
-        if (error) throw error;
-        setProducts(data || []);
+        setProducts(await listProducts('stock'));
       }
     } catch (err) {
       console.error('Error fetching report data:', err);
+      toast.error(getErrorMessage(err, 'No se pudo cargar el reporte'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [reportType, startDate, endDate]);
+
+  useEffect(() => {
+    fetchReportData();
+  }, [fetchReportData]);
 
   const getSummary = () => {
     const totalRevenue = sales.reduce((acc, s) => acc + (Number(s.total_amount) || 0), 0);
@@ -109,6 +117,7 @@ const Reports = () => {
       ? sales.map(s => [s.id.slice(0, 8), new Date(s.created_at).toLocaleString(), s.customer_name || 'MOSTRADOR', s.payment_method, `$${s.total_amount.toFixed(2)}`])
       : products.map(p => [p.name, p.sku, p.stock, `$${p.price.toFixed(2)}`]);
 
+    autoTable(doc, {
     if (reportType === 'sales') {
       body.push(['', '', '', 'GRAN TOTAL REV.', `$${summary.totalRevenue.toFixed(2)}`]);
       head[0] = ['ID', 'Fecha', 'Cliente', 'Cobro', 'Total'];
@@ -120,7 +129,7 @@ const Reports = () => {
       startY: 35,
       head: head,
       body: body,
-      headStyles: { fillColor: [37, 99, 235], fontWeight: 'bold' },
+      headStyles: { fillColor: [37, 99, 235], fontStyle: 'bold' },
     });
     doc.save(`Reporte_${reportType}.pdf`);
   };

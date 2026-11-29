@@ -1,7 +1,3 @@
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import morgan from 'morgan';
 import dotenv from 'dotenv';
 import { supabase } from './lib/supabase';
 
@@ -12,29 +8,38 @@ import purchasesRoutes from './routes/purchasesRoutes';
 
 dotenv.config();
 
-const app = express();
-const port = process.env.PORT || 3000;
+import { EnvValidationError, getEnv } from './config/env';
+import { logger } from './lib/logger';
 
-app.use(helmet());
-app.use(cors());
-app.use(morgan('dev'));
-app.use(express.json());
-
+const start = async () => {
+  let env;
+  try {
+    env = getEnv();
+  } catch (err) {
+    if (err instanceof EnvValidationError) {
+      logger.fatal(err.message);
+      logger.fatal('Revisa backend/.env (usa backend/.env.example como guía).');
+    } else {
+      logger.fatal({ err }, 'Error al leer la configuración');
+    }
+    process.exit(1);
+  }
 // Routes
 app.use('/api/sales', salesRoutes);
 app.use('/api/employees', employeesRoutes);
 app.use('/api/cash', cashRoutes);
 app.use('/api/purchases', purchasesRoutes);
 
-app.get('/', (req, res) => {
-  res.send('QuickMarket API is running. Health check at /health');
-});
+  // Se importa después de validar el entorno: el cliente de Supabase lo necesita.
+  const { createApp } = await import('./app');
 
-// Basic health check
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
+  createApp().listen(env.PORT, '0.0.0.0', () => {
+    logger.info(`🚀 QuickMarket Backend running at http://0.0.0.0:${env.PORT}`);
+  });
+};
 
+process.on('unhandledRejection', (reason) => {
+  logger.error({ err: reason }, 'Unhandled promise rejection');
 // Global error handler to avoid exposing internal server details
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
   const isProduction = process.env.NODE_ENV === 'production';
@@ -46,6 +51,4 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
   });
 });
 
-app.listen(Number(port), '0.0.0.0', () => {
-  console.log(`🚀 QuickMarket Backend running at http://0.0.0.0:${port}`);
-});
+start();

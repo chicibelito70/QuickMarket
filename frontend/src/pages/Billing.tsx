@@ -1,24 +1,29 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { ShoppingCart, AlertTriangle } from 'lucide-react';
 import { Search, Plus, Minus, Trash2, CreditCard, Banknote, QrCode, Receipt, ShoppingCart, Package, AlertTriangle, Loader2, Camera, Settings, DollarSign, X } from 'lucide-react';
 import CameraScanner from '../components/CameraScanner';
-import { useBillingStore, Product } from '../store/useBillingStore';
-import { useAuthStore } from '../store/useAuthStore';
-import { supabase } from '../lib/supabase';
+import { ProductSearch } from '../components/billing/ProductSearch';
+import { CartList } from '../components/billing/CartList';
+import { CheckoutSummary, InvoiceInfo } from '../components/billing/CheckoutSummary';
+import { useBillingStore } from '../store/useBillingStore';
+import { findProductBySku, searchProducts } from '../services/products';
 import { generateInvoicePDF } from '../utils/invoiceGenerator';
+import type { PaymentMethod, Product } from '../types';
+
+const MIN_SEARCH_LENGTH = 2;
+const SEARCH_DEBOUNCE_MS = 300;
 import { useCashStore } from '../store/useCashStore';
 
 const Billing = () => {
-  const { 
-    cart, 
-    addToCart, 
-    removeFromCart, 
-    updateQuantity, 
-    clearCart, 
-    getSubtotal, 
-    getTax, 
-    getTotal,
+  const {
+    cart,
+    addToCart,
+    removeFromCart,
+    updateQuantity,
+    getTotals,
     isProcessing,
-    completeSale
+    completeSale,
+    taxRate
   } = useBillingStore();
 
   const { cashStatus, fetchCashStatus, updateCash } = useCashStore();
@@ -30,6 +35,9 @@ const Billing = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [invoiceInfo, setInvoiceInfo] = useState<InvoiceInfo | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [invoiceInfo, setInvoiceInfo] = useState<{ fileName: string } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer'>('cash');
   const [invoiceType, setInvoiceType] = useState<'consumidor' | 'fiscal' | 'normal'>('normal');
@@ -74,42 +82,47 @@ const Billing = () => {
     barcodeInputRef.current?.focus();
   }, []);
 
-  // Search as you type
+  // Búsqueda mientras se escribe, con debounce. Ignora respuestas que llegan tarde.
   useEffect(() => {
-    const searchProducts = async () => {
-      if (barcode.length < 2) {
-        setSearchResults([]);
-        setShowResults(false);
-        return;
-      }
+    if (barcode.length < MIN_SEARCH_LENGTH) {
+      setSearchResults([]);
+      setShowResults(false);
+      return;
+    }
 
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .or(`name.ilike.%${barcode}%,sku.ilike.%${barcode}%`)
-        .limit(5);
-
-      if (!error && data) {
-        setSearchResults(data);
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchProducts(barcode);
+        if (cancelled) return;
+        setSearchResults(results);
         setShowResults(true);
+      } catch (err) {
+        console.error('Error searching products:', err);
       }
-    };
+    }, SEARCH_DEBOUNCE_MS);
 
-    const debounce = setTimeout(searchProducts, 300);
-    return () => clearTimeout(debounce);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [barcode]);
 
-  const handleSelectProduct = (product: any) => {
-    addToCart(product);
+  const resetSearch = () => {
     setBarcode('');
     setShowResults(false);
+  };
+
+  const handleSelectProduct = (product: Product) => {
+    addToCart(product);
+    resetSearch();
     barcodeInputRef.current?.focus();
   };
 
   const handleCameraScan = (code: string) => {
     setShowCamera(false);
     setBarcode(code);
-    // Trigger search immediately after state update
+    // Enviar el formulario después de que se actualice el estado
     setTimeout(() => {
       formRef.current?.requestSubmit();
     }, 50);
@@ -118,8 +131,8 @@ const Billing = () => {
   const handleBarcodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!barcode.trim()) return;
-    
-    // If there is exactly one result, select it
+
+    // Si hay exactamente un resultado, se selecciona
     if (searchResults.length === 1) {
       handleSelectProduct(searchResults[0]);
       return;
@@ -130,20 +143,15 @@ const Billing = () => {
     setSuccess(false);
 
     try {
-      const { data, error: sbError } = await supabase
-        .from('products')
-        .select('*')
-        .eq('sku', barcode)
-        .single();
-
-      if (sbError || !data) {
+      const product = await findProductBySku(barcode);
+      if (!product) {
         setError('Producto no encontrado.');
       } else {
-        addToCart(data as Product);
-        setBarcode('');
-        setShowResults(false);
+        addToCart(product);
+        resetSearch();
       }
     } catch (err) {
+      console.error('Error finding product by SKU:', err);
       setError('Error al conectar con el servidor.');
     } finally {
       setLoading(false);
@@ -160,13 +168,15 @@ const Billing = () => {
     }
 
     setError(null);
-    
-    // Capture totals before cart is potentially cleared on success
-    const currentCart = [...cart];
-    const subtotal = getSubtotal();
-    const tax = getTax();
-    const total = getTotal();
 
+    // Guardar carrito y totales antes de que se vacíe el carrito
+    const currentCart = [...cart];
+    const totals = getTotals();
+
+    const result = await completeSale(paymentMethod);
+
+    if (result.success) {
+      setSuccess(true);
     // Generate unique sequence (Mocking NCF sequence logic)
     const ncfSuffix = Math.floor(Math.random() * 1000000).toString().padStart(7, '0');
     let mockNcf = '';
@@ -191,8 +201,8 @@ const Billing = () => {
 
       // Generate and download PDF organized by date folder
       const info = generateInvoicePDF(
-        currentCart, 
-        { subtotal, tax, total }, 
+        currentCart,
+        { ...totals, taxRate },
         `INV-${Date.now().toString().slice(-6)}`,
         paymentMethod,
         invoiceType,
@@ -202,6 +212,7 @@ const Billing = () => {
         { name: customerName, rnc: customerRNC }
       );
       setInvoiceInfo(info);
+
       
       // Reset UI state for next sale
       setBarcode('');
@@ -216,89 +227,57 @@ const Billing = () => {
       
       setTimeout(() => { setSuccess(false); setInvoiceInfo(null); }, 6000);
     } else {
-      setError(result.error || 'Error al procesar la venta');
+      setError(result.error);
     }
   };
 
   return (
     <>
-    <div className="p-4 lg:p-8 flex flex-col lg:flex-row gap-8 lg:h-[calc(100vh-64px)] lg:overflow-hidden transition-colors duration-300">
-      {/* Left side: Cart and Scanning */}
-      <div className="flex-1 flex flex-col gap-6 lg:overflow-hidden">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col gap-4 transition-colors duration-300">
-          <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tight flex items-center gap-3">
-            <ShoppingCart className="text-primary-600" size={24} />
-            Nueva Venta
-          </h2>
-          <form ref={formRef} onSubmit={handleBarcodeSubmit} className="relative group">
-            <Search 
-              className={`absolute left-4 top-1/2 -translate-y-1/2 transition-all duration-300 ${
-                barcode ? 'text-primary-500 scale-110' : 'text-slate-400'
-              }`} 
-              size={20} 
-            />
-            <input 
-              ref={barcodeInputRef}
-              type="text" 
-              placeholder="Escanear código de barras o ingresar SKU..." 
+      <div className="p-4 lg:p-8 flex flex-col lg:flex-row gap-8 lg:h-[calc(100vh-64px)] lg:overflow-hidden transition-colors duration-300">
+        {/* Izquierda: escaneo y carrito */}
+        <div className="flex-1 flex flex-col gap-6 lg:overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col gap-4 transition-colors duration-300">
+            <h2 className="text-xl font-black text-slate-800 dark:text-white uppercase tracking-tight flex items-center gap-3">
+              <ShoppingCart className="text-primary-600" size={24} />
+              Nueva Venta
+            </h2>
+            <ProductSearch
               value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
-              className={`w-full pl-12 pr-4 py-4 border rounded-xl outline-none transition-all text-lg font-medium text-slate-900 dark:text-white placeholder:text-slate-400 ${
-                barcode 
-                  ? 'bg-white dark:bg-slate-800 border-primary-500 ring-4 ring-primary-50 dark:ring-primary-900/20 shadow-lg shadow-primary-50 dark:shadow-none' 
-                  : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-primary-500 focus:bg-white dark:focus:bg-slate-800'
-              }`}
+              onChange={setBarcode}
+              onSubmit={handleBarcodeSubmit}
+              loading={loading}
+              results={searchResults}
+              showResults={showResults}
+              onSelect={handleSelectProduct}
+              onOpenCamera={() => setShowCamera(true)}
+              inputRef={barcodeInputRef}
+              formRef={formRef}
             />
-            {loading && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 animate-spin text-primary-600" size={20} />}
-            
-            {/* Search Results Dropdown */}
-            {showResults && searchResults.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                <div className="p-2 border-b border-slate-50 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-2">Resultados encontrados</span>
-                </div>
-                <div className="max-h-60 overflow-y-auto">
-                  {searchResults.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => handleSelectProduct(p)}
-                      className="w-full flex items-center justify-between p-3 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors text-left border-b border-slate-50 dark:border-slate-700 last:border-0"
-                    >
-                      <div className="flex flex-col">
-                        <span className="font-bold text-slate-800 dark:text-white">{p.name}</span>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">SKU: {p.sku}</span>
-                      </div>
-                      <div className="text-right">
-                        <span className="font-black text-primary-600 dark:text-primary-400">${p.price.toFixed(2)}</span>
-                        <div className={`text-[10px] font-bold ${p.stock > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                          {p.stock > 0 ? `${p.stock} disp.` : 'Agotado'}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </form>
-          <div className="flex gap-2">
-            <button className="flex-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-6 py-3 rounded-lg font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center justify-center gap-2">
-              <Search size={20} />
-              <span className="whitespace-nowrap">Buscador</span>
-            </button>
-            {/* Camera scan button — only on mobile/touch screens */}
-            <button
-              type="button"
-              onClick={() => setShowCamera(true)}
-              className="md:hidden flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 active:scale-95 text-white px-5 py-3 rounded-lg font-bold transition-all shadow-lg shadow-primary-200 dark:shadow-primary-900/30"
-              title="Escanear con cámara"
-            >
-              <Camera size={20} />
-              <span className="whitespace-nowrap text-sm">Cámara</span>
-            </button>
           </div>
+
+          {error && (
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-600 px-4 py-2 rounded-lg text-sm flex items-center gap-2">
+              <AlertTriangle size={16} />
+              {error}
+            </div>
+          )}
+
+          <CartList items={cart} onChangeQuantity={updateQuantity} onRemove={removeFromCart} />
         </div>
 
+        {/* Derecha: resumen de cobro */}
+        <div className="w-full xl:w-96 flex flex-col gap-6">
+          <CheckoutSummary
+            totals={getTotals()}
+            taxRate={taxRate}
+            paymentMethod={paymentMethod}
+            onPaymentMethodChange={setPaymentMethod}
+            onConfirm={handleCheckout}
+            canConfirm={cart.length > 0}
+            isProcessing={isProcessing}
+            success={success}
+            invoiceInfo={invoiceInfo}
+          />
         {error && (
           <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-2 rounded-lg text-sm flex items-center gap-2">
             <AlertTriangle size={16} />
@@ -584,8 +563,15 @@ const Billing = () => {
           )}
         </div>
       </div>
-    </div>
 
+      {/* Escáner con cámara: solo se abre en móvil */}
+      {showCamera && (
+        <CameraScanner
+          onScan={handleCameraScan}
+          onClose={() => setShowCamera(false)}
+        />
+      )}
+    </>
     {/* Cash Control Modal */}
     {showCashControl && (
       <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-300">

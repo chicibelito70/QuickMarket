@@ -1,13 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
+import { getEnv } from '../config/env';
 
-dotenv.config();
+const env = getEnv();
 
-const supabaseUrl = process.env.SUPABASE_URL || '';
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
-
-if (!supabaseUrl || !supabaseKey) {
-  console.warn('⚠️ SUPABASE_URL and SUPABASE_KEY must be provided in .env');
-}
-
-export const supabase = createClient(supabaseUrl, supabaseKey);
+/** Cliente con la service role key. Solo se usa en el servidor; nunca se expone al navegador. */
+export const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
