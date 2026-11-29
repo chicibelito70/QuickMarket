@@ -6,6 +6,9 @@ const envSchema = z.object({
   SUPABASE_URL: z.string({ required_error: 'es obligatoria' }).url('debe ser una URL válida'),
   SUPABASE_SERVICE_ROLE_KEY: z.string({ required_error: 'es obligatoria' }).min(1, 'es obligatoria'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
+  /** Tasa de ITBIS como fracción entre 0 y 1 (0.18 = 18 %). */
+  TAX_RATE: z.coerce.number({ invalid_type_error: 'debe ser un número' })
+    .min(0, 'debe estar entre 0 y 1').max(1, 'debe estar entre 0 y 1').default(0.18),
 });
 
 export type Env = z.infer<typeof envSchema>;

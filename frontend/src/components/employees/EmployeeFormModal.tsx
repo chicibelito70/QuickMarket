@@ -90,6 +90,7 @@ export const EmployeeFormModal = ({ isEditing, form, saving, onChange, onSubmit,
                     id="emp-password"
                     required
                     type="password"
+                    minLength={8}
                     autoComplete="new-password"
                     value={form.password}
                     onChange={(e) => onChange({ ...form, password: e.target.value })}

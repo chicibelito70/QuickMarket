@@ -31,6 +31,14 @@ termina con código 1 y lista qué variable falla (sin mostrar su valor).
   - Los `RAISE EXCEPTION` de las funciones SQL (`create_sale`, `create_purchase`) responden 409 con su mensaje.
   - Cualquier otro error responde 500 con `Error interno del servidor`; el detalle solo queda en el log.
 
+## Cálculo de ventas
+
+`POST /api/sales` recibe solo `items: [{ product_id, quantity }]`, el método de pago y los
+datos del comprobante. Los precios se leen de `products` y `services/saleCalculator.ts`
+calcula subtotal, ITBIS (`TAX_RATE`, 18 % por defecto, redondeado por línea) y total.
+Cualquier `price`, `subtotal`, `tax` o `total` que envíe el cliente se ignora.
+La respuesta incluye los montos registrados para imprimir el ticket.
+
 ## Autenticación
 
 `authenticate` valida el Bearer token, carga el perfil y rechaza cuentas sin perfil o inactivas (403).

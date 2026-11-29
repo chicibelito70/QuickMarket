@@ -25,7 +25,10 @@ export type CartProductInput = Pick<Product, 'id' | 'name' | 'sku'> & {
   barcode?: string;
 };
 
-export type CompleteSaleResult = { success: true; saleId?: string } | { success: false; error: string };
+/** En éxito, `totals` son los montos que registró el servidor (los del ticket). */
+export type CompleteSaleResult =
+  | { success: true; saleId: string; totals: SaleTotals }
+  | { success: false; error: string };
 
 /** Datos del comprobante (DGII). Si no se indican, la venta es un ticket normal. */
 export interface SaleInvoiceOptions {
@@ -127,24 +130,16 @@ export const useBillingStore = create<BillingState>((set, get) => ({
   getTotal: () => get().getTotals().total,
 
   completeSale: async (paymentMethod, invoice = {}) => {
-    const { cart, getTotals, clearCart } = get();
+    const { cart, clearCart } = get();
     if (cart.length === 0) {
       return { success: false, error: 'El carrito está vacío' };
     }
 
     set({ isProcessing: true });
-    const totals = getTotals();
     const customerName = invoice.customer?.name?.trim();
     const customerRnc = invoice.customer?.rnc?.trim();
     const payload: CreateSalePayload = {
-      items: cart.map(item => ({
-        product_id: item.id,
-        quantity: item.quantity,
-        price: item.price,
-      })),
-      subtotal: totals.subtotal,
-      tax: totals.tax,
-      total: totals.total,
+      items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
       payment_method: paymentMethod,
       invoice_type: invoice.invoiceType ?? 'normal',
       ...(invoice.ncf ? { ncf: invoice.ncf } : {}),
@@ -153,9 +148,9 @@ export const useBillingStore = create<BillingState>((set, get) => ({
     };
 
     try {
-      const { saleId } = await createSale(payload);
+      const { saleId, subtotal, tax, total } = await createSale(payload);
       clearCart();
-      return { success: true, saleId };
+      return { success: true, saleId, totals: { subtotal, tax, total } };
     } catch (error) {
       console.error('Error completing sale:', error);
       return { success: false, error: getErrorMessage(error, 'Error inesperado al procesar la venta') };

@@ -145,9 +145,8 @@ const Billing = () => {
     }
     setError(null);
 
-    // Guardar carrito y totales antes de que se vacíe el carrito
+    // Guardar el carrito antes de que se vacíe
     const currentCart = [...cart];
-    const totals = getTotals();
     const ncf = generateMockNcf(invoiceType);
     const customer = { name: customerName.trim() || undefined, rnc: customerRnc.trim() || undefined };
 
@@ -160,12 +159,14 @@ const Billing = () => {
 
     setSuccess(true);
     fetchCashStatus();
+    // El ticket usa los montos que calculó y registró el servidor.
+    const { totals } = result;
     const { received, change } = calculatePayment(totals.total, cashReceived, paymentMethod === 'cash');
     try {
       setInvoiceInfo(generateInvoicePDF({
         cart: currentCart,
         totals: { ...totals, taxRate },
-        saleId: result.saleId ?? ncf,
+        saleId: result.saleId,
         paymentMethod,
         invoiceType,
         ncf,

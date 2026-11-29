@@ -1,9 +1,8 @@
 import type { Request, Response } from 'express';
 import { supabase } from '../lib/supabase';
-import { badRequest, conflict, HttpError } from '../lib/httpError';
-
-const toUsername = (value: unknown): string | null =>
-  typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+import { conflict, HttpError } from '../lib/httpError';
+import { parseInput } from '../lib/validation';
+import { createEmployeeSchema, employeeIdSchema, updateEmployeeSchema } from '../schemas/employeeSchemas';
 
 const errorText = (error: unknown): string => {
   if (typeof error !== 'object' || error === null) return '';
@@ -16,6 +15,7 @@ const errorText = (error: unknown): string => {
  * Cualquier otro error se relanza y el error handler responde 500 genérico.
  */
 const mapEmployeeError = (error: unknown): unknown => {
+  if (error instanceof HttpError) return error;
   const text = errorText(error);
   if (text.includes('email_exists') || text.includes('already been registered')) {
     return conflict('Este correo ya está registrado en el sistema.', error);
@@ -30,12 +30,7 @@ const mapEmployeeError = (error: unknown): unknown => {
 };
 
 export const createEmployee = async (req: Request, res: Response) => {
-  const { email, password, full_name, role } = req.body ?? {};
-  const username = toUsername(req.body?.username);
-
-  if (!email || !password || !full_name) {
-    throw badRequest('Faltan campos obligatorios (email, password, nombre).');
-  }
+  const { email, password, full_name, username, role } = parseInput(createEmployeeSchema, req.body);
 
   try {
     // 1. Crear el usuario en Supabase Auth (service role)
@@ -52,25 +47,14 @@ export const createEmployee = async (req: Request, res: Response) => {
     // 2. Completar el perfil que crea el trigger de la base de datos
     const { error: profileError } = await supabase
       .from('profiles')
-      .update({
-        full_name,
-        username,
-        role: role || 'cashier',
-        is_active: true
-      })
+      .update({ full_name, username, role, is_active: true })
       .eq('id', authUser.user.id);
 
     if (profileError) throw profileError;
 
     res.status(201).json({
       message: 'Empleado creado exitosamente.',
-      user: {
-        id: authUser.user.id,
-        email: authUser.user.email,
-        username,
-        full_name,
-        role: role || 'cashier'
-      }
+      user: { id: authUser.user.id, email: authUser.user.email, username, full_name, role }
     });
   } catch (error) {
     throw mapEmployeeError(error);
@@ -78,28 +62,24 @@ export const createEmployee = async (req: Request, res: Response) => {
 };
 
 export const updateEmployee = async (req: Request, res: Response) => {
-  const { id } = req.params;
-  const { full_name, role, is_active } = req.body ?? {};
-  const username = toUsername(req.body?.username);
-
-  if (!id) {
-    throw badRequest('El ID del empleado es obligatorio.');
-  }
+  const id = parseInput(employeeIdSchema, req.params.id);
+  const changes = parseInput(updateEmployeeSchema, req.body);
 
   try {
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .update({ full_name, username, role, is_active })
-      .eq('id', id);
-
+    const { error: profileError } = await supabase.from('profiles').update(changes).eq('id', id);
     if (profileError) throw profileError;
 
-    // Mantener los metadatos de Auth consistentes
-    const { error: metaError } = await supabase.auth.admin.updateUserById(id, {
-      user_metadata: { full_name, username }
-    });
-    // El perfil ya se guardó; si falla solo la copia en Auth, se registra y se continúa.
-    if (metaError) req.log.warn({ err: metaError, userId: id }, 'No se pudieron actualizar los metadatos de Auth');
+    // Mantener los metadatos de Auth consistentes (solo si cambió alguno de esos campos)
+    if (changes.full_name !== undefined || changes.username !== undefined) {
+      const { error: metaError } = await supabase.auth.admin.updateUserById(id, {
+        user_metadata: {
+          ...(changes.full_name !== undefined ? { full_name: changes.full_name } : {}),
+          ...(changes.username !== undefined ? { username: changes.username } : {}),
+        }
+      });
+      // El perfil ya se guardó; si falla solo la copia en Auth, se registra y se continúa.
+      if (metaError) req.log.warn({ err: metaError, userId: id }, 'No se pudieron actualizar los metadatos de Auth');
+    }
 
     res.json({ message: 'Empleado actualizado exitosamente.' });
   } catch (error) {

@@ -89,28 +89,29 @@ describe('useBillingStore', () => {
 
   describe('completeSale', () => {
     it('envía el contrato que espera el backend y vacía el carrito', async () => {
-      post.mockResolvedValue({ data: { saleId: 's1' } });
+      post.mockResolvedValue({ data: { saleId: 's1', subtotal: 5.1, tax: 0.92, total: 6.02 } });
       store().addToCart(leche);
       store().updateQuantity('p1', 2);
       store().addToCart(pan);
 
       const result = await store().completeSale('card');
 
-      expect(result).toEqual({ success: true, saleId: 's1' });
+      // Los totales del resultado son los del servidor, no los calculados en el navegador.
+      expect(result).toEqual({ success: true, saleId: 's1', totals: { subtotal: 5.1, tax: 0.92, total: 6.02 } });
       expect(post).toHaveBeenCalledWith('/api/sales', {
         items: [
-          { product_id: 'p1', quantity: 2, price: 1.5 },
-          { product_id: 'p2', quantity: 1, price: 2.1 },
+          { product_id: 'p1', quantity: 2 },
+          { product_id: 'p2', quantity: 1 },
         ],
-        subtotal: 5.1,
-        tax: 0.77,
-        total: 5.87,
         payment_method: 'card',
         invoice_type: 'normal',
       });
       const body = post.mock.calls[0][1];
       expect(body).not.toHaveProperty('userId');
       expect(body).not.toHaveProperty('cart');
+      // Los montos los calcula el servidor; el cliente no los envía.
+      for (const field of ['subtotal', 'tax', 'total']) expect(body).not.toHaveProperty(field);
+      expect(body.items[0]).not.toHaveProperty('price');
       expect(store().cart).toHaveLength(0);
       expect(store().isProcessing).toBe(false);
     });

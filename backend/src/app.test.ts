@@ -106,17 +106,82 @@ describe('app', () => {
       items: [{ product_id: PRODUCT_ID, quantity: 2, price: 1.5 }],
       subtotal: 3, tax: 0.45, total: 3.45, payment_method: 'cash',
     };
+    /** El producto cuesta 1.50 en la base de datos. */
+    const PRICES = { products: { data: [{ id: PRODUCT_ID, price: '1.50' }], error: null } };
+    const rpcArgs = () => supabase.rpc.mock.calls[0][1] as Record<string, unknown>;
 
     it('responde 400 con detalles si el cuerpo es inválido', async () => {
       authAs();
       const res = await request(app).post('/api/sales').set(BEARER).send({ items: [] });
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Validación de entrada inválida');
-      expect(res.body.details).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'items' })]));
+      expect(res.body.details).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'items', message: 'El carrito está vacío' })]));
+    });
+
+    it('rechaza cantidades no enteras o negativas, ids que no son UUID y métodos de pago desconocidos', async () => {
+      authAs();
+      const res = await request(app).post('/api/sales').set(BEARER).send({
+        items: [{ product_id: 'p1', quantity: 1.5 }, { product_id: PRODUCT_ID, quantity: -1 }],
+        payment_method: 'bitcoin',
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.details.map((d: { path: string }) => d.path)).toEqual(
+        expect.arrayContaining(['items.0.product_id', 'items.0.quantity', 'items.1.quantity', 'payment_method']),
+      );
+      expect(supabase.rpc).not.toHaveBeenCalled();
+    });
+
+    it('exige nombre y RNC para crédito fiscal', async () => {
+      authAs();
+      const res = await request(app).post('/api/sales').set(BEARER)
+        .send({ items: [{ product_id: PRODUCT_ID, quantity: 1 }], invoice_type: 'fiscal' });
+      expect(res.status).toBe(400);
+      expect(res.body.details[0]).toMatchObject({ path: 'customer_rnc' });
+    });
+
+    it('ignora el precio y los totales del cliente y usa el precio de la base de datos', async () => {
+      authAs('cashier', { tables: PRICES });
+      supabase.rpc.mockResolvedValue({ data: 'sale-1', error: null });
+
+      const res = await request(app).post('/api/sales').set(BEARER).send({
+        items: [{ product_id: PRODUCT_ID, quantity: 2, price: 0 }],
+        subtotal: 0, tax: 0, total: 0, payment_method: 'cash',
+      });
+
+      expect(res.status).toBe(201);
+      // 2 × 1.50 = 3.00; ITBIS 18 % = 0.54
+      expect(rpcArgs()).toMatchObject({
+        p_items: [{ product_id: PRODUCT_ID, quantity: 2, unit_price: 1.5, total_price: 3 }],
+        p_subtotal: 3,
+        p_tax_amount: 0.54,
+        p_total_amount: 3.54,
+      });
+      expect(res.body).toMatchObject({ saleId: 'sale-1', subtotal: 3, tax: 0.54, total: 3.54 });
+    });
+
+    it('junta las líneas repetidas del mismo producto', async () => {
+      authAs('cashier', { tables: PRICES });
+      supabase.rpc.mockResolvedValue({ data: 'sale-2', error: null });
+
+      await request(app).post('/api/sales').set(BEARER).send({
+        items: [{ product_id: PRODUCT_ID, quantity: 1 }, { product_id: PRODUCT_ID, quantity: 2 }],
+      });
+
+      expect(rpcArgs().p_items).toEqual([{ product_id: PRODUCT_ID, quantity: 3, unit_price: 1.5, total_price: 4.5 }]);
+    });
+
+    it('responde 404 si un producto no existe y no registra la venta', async () => {
+      authAs('cashier', { tables: { products: { data: [], error: null } } });
+
+      const res = await request(app).post('/api/sales').set(BEARER).send(body);
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe(`Producto no encontrado: ${PRODUCT_ID}`);
+      expect(supabase.rpc).not.toHaveBeenCalled();
     });
 
     it('responde 409 con el mensaje de la función SQL si no hay stock', async () => {
-      authAs();
+      authAs('cashier', { tables: PRICES });
       supabase.rpc.mockResolvedValue({ data: null, error: { code: 'P0001', message: `Stock insuficiente para ${PRODUCT_ID}` } });
 
       const res = await request(app).post('/api/sales').set(BEARER).send(body);
@@ -126,7 +191,7 @@ describe('app', () => {
     });
 
     it('responde 500 genérico si falla la base de datos, sin filtrar el mensaje interno', async () => {
-      authAs();
+      authAs('cashier', { tables: PRICES });
       supabase.rpc.mockResolvedValue({ data: null, error: { code: '42501', message: 'permission denied for table products' } });
 
       const res = await request(app).post('/api/sales').set(BEARER).send(body);
@@ -138,13 +203,13 @@ describe('app', () => {
     });
 
     it('registra la venta con el usuario del token y responde 201', async () => {
-      const userId = authAs('cashier');
+      const userId = authAs('cashier', { tables: PRICES });
       supabase.rpc.mockResolvedValue({ data: 'sale-1', error: null });
 
       const res = await request(app).post('/api/sales').set(BEARER).send(body);
 
       expect(res.status).toBe(201);
-      expect(res.body).toEqual({ message: 'Sale completed successfully', saleId: 'sale-1' });
+      expect(res.body).toMatchObject({ message: 'Sale completed successfully', saleId: 'sale-1' });
       expect(supabase.rpc).toHaveBeenCalledWith('create_sale', expect.objectContaining({ p_user_id: userId }));
     });
   });
@@ -167,11 +232,43 @@ describe('app', () => {
       expect(supabase.auth.admin.createUser).not.toHaveBeenCalled();
     });
 
-    it('responde 400 si faltan campos', async () => {
+    it('responde 400 con los campos que faltan', async () => {
       authAs('admin');
       const res = await request(app).post('/api/employees').set(BEARER).send({ email: 'ana@market.com' });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/Faltan campos obligatorios/);
+      expect(res.body.details.map((d: { path: string }) => d.path)).toEqual(expect.arrayContaining(['password', 'full_name']));
+      expect(supabase.auth.admin.createUser).not.toHaveBeenCalled();
+    });
+
+    it('rechaza correo inválido, contraseña corta, rol desconocido y usuario con espacios', async () => {
+      authAs('admin');
+      const res = await request(app).post('/api/employees').set(BEARER)
+        .send({ email: 'no-es-correo', password: '123', full_name: 'Ana', role: 'superadmin', username: 'ana perez' });
+      expect(res.status).toBe(400);
+      expect(res.body.details.map((d: { path: string }) => d.path)).toEqual(
+        expect.arrayContaining(['email', 'password', 'role', 'username']),
+      );
+    });
+
+    it('normaliza correo y usuario, y usa cajero como rol por defecto', async () => {
+      authAs('admin');
+      supabase.auth.admin.createUser.mockResolvedValue({ data: { user: { id: 'u9', email: 'ana@market.com' } }, error: null });
+
+      const res = await request(app).post('/api/employees').set(BEARER)
+        .send({ email: ' Ana@Market.com ', password: 'secreta123', full_name: ' Ana ', username: '  ' });
+
+      expect(res.status).toBe(201);
+      expect(supabase.auth.admin.createUser).toHaveBeenCalledWith(expect.objectContaining({ email: 'ana@market.com' }));
+      expect(res.body.user).toMatchObject({ full_name: 'Ana', username: null, role: 'cashier' });
+    });
+
+    it('PATCH rechaza un id que no es UUID y campos desconocidos', async () => {
+      authAs('admin');
+      const badId = await request(app).patch('/api/employees/u1').set(BEARER).send({ full_name: 'Ana' });
+      expect(badId.status).toBe(400);
+
+      const extra = await request(app).patch(`/api/employees/${PRODUCT_ID}`).set(BEARER).send({ email: 'otro@x.com' });
+      expect(extra.status).toBe(400);
     });
 
     it('responde 409 con mensaje claro si el correo ya existe', async () => {
@@ -193,7 +290,7 @@ describe('app', () => {
         ? createQuery({ data: { id: 'admin-1', role: 'admin', is_active: true }, error: null })
         : createQuery({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "profiles_username_key"' } }));
 
-      const res = await request(app).patch('/api/employees/u1').set(BEARER)
+      const res = await request(app).patch(`/api/employees/${PRODUCT_ID}`).set(BEARER)
         .send({ full_name: 'Ana', username: 'ana', role: 'cashier', is_active: true });
 
       expect(res.status).toBe(409);

@@ -54,12 +54,12 @@ export interface SaleDetail extends Sale {
   sale_items: SaleItem[];
 }
 
-/** Cuerpo que espera `POST /api/sales` en el backend. */
+/**
+ * Cuerpo que espera `POST /api/sales`. Solo productos y cantidades:
+ * el servidor lee los precios y calcula los totales.
+ */
 export interface CreateSalePayload {
-  items: { product_id: string; quantity: number; price: number }[];
-  subtotal: number;
-  tax: number;
-  total: number;
+  items: { product_id: string; quantity: number }[];
   payment_method: PaymentMethod;
   invoice_type?: InvoiceType;
   ncf?: string;

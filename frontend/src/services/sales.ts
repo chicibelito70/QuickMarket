@@ -20,9 +20,13 @@ const normalizeSale = (row: SaleRow): Sale => ({
   total_amount: toNumber(row.total_amount),
 });
 
+/** Respuesta de `POST /api/sales`, con los montos que calculó y registró el servidor. */
 export interface CreateSaleResponse {
   message: string;
   saleId: string;
+  subtotal: number;
+  tax: number;
+  total: number;
 }
 
 /** Registra una venta en el backend. El usuario se toma del token. */
