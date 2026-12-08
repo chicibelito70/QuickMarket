@@ -11,6 +11,8 @@
 
 | `20261129000300_search_indexes_soft_delete.sql` | Tarea 8: borrado lógico de productos (`is_deleted`, `deleted_at`, `deleted_by`), SKU único solo entre activos, índices `pg_trgm` para la búsqueda por nombre o SKU, y `create_sale` / `create_purchase` rechazan productos dados de baja. |
 
+| `20261129000400_harden_rls.sql` | Tarea 10: RLS endurecido. Un usuario ya no puede cambiar su rol ni su estado; cada cuenta solo ve su perfil (admin/supervisor ven todos); las cuentas inactivas no leen nada; ventas, compras y caja son de solo lectura para admin/supervisor y se escriben desde el backend; `email_for_username()` para el login por usuario. |
+
 Todas son idempotentes y **no borran datos**: se pueden aplicar sobre una base nueva o sobre
 la base actual de producción, y volver a ejecutar sin errores.
 
@@ -66,6 +68,22 @@ Las ventas anteriores conservan el NCF provisional que generaba el navegador (`s
 `pg_trgm` (esquema `extensions`) con índices GIN parciales en `products.name` y `products.sku`
 para las búsquedas `ILIKE '%texto%'` del POS y de Compras. Las pruebas verifican con `EXPLAIN`
 sobre 5.000 productos que el plan usa esos índices.
+
+### Permisos con la anon key (tarea 10)
+
+| Tabla | Cajero | Supervisor | Admin | Cuenta inactiva / sin sesión |
+|---|---|---|---|---|
+| `profiles` | Lee el suyo; edita nombre y usuario | Lee todos | Lee todos | Nada |
+| `products`, `categories` | Lee | Lee y escribe (sin borrar productos) | Lee y escribe | Nada |
+| `sales`, `sale_items` | Nada | Lee | Lee | Nada |
+| `purchases`, `cash_*` | Nada | Lee | Lee | Nada |
+| `invoice_sequences` | Lee | Lee | Lee y edita | Nada |
+
+- Rol, estado y correo de un perfil solo los cambia el backend (un trigger lo impide desde la API).
+- Ventas, compras y caja solo se escriben con el backend (`service_role`).
+- El login por nombre de usuario usa `email_for_username(p_username)`, que solo devuelve el correo
+  de un usuario activo. Permite saber si un usuario existe; el límite de intentos se agrega en la tarea 9.
+- El bucket `receipts` sigue siendo público para lectura por URL; subir archivos queda para admin/supervisor.
 
 ## Cómo aplicarlas
 
