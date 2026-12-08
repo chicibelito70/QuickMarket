@@ -9,6 +9,14 @@ const envSchema = z.object({
   /** Tasa de ITBIS como fracción entre 0 y 1 (0.18 = 18 %). */
   TAX_RATE: z.coerce.number({ invalid_type_error: 'debe ser un número' })
     .min(0, 'debe estar entre 0 y 1').max(1, 'debe estar entre 0 y 1').default(0.18),
+  /** Orígenes del frontend permitidos por CORS, separados por coma. Obligatorio en producción. */
+  CORS_ORIGINS: z.string().optional(),
+  /** Número de proxies delante del servidor (para que el límite de peticiones vea la IP real). */
+  TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+}).superRefine((env, ctx) => {
+  if (env.NODE_ENV === 'production' && !env.CORS_ORIGINS) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['CORS_ORIGINS'], message: 'es obligatoria en producción' });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -6,9 +6,11 @@ import { EmployeeFormState, EMPTY_EMPLOYEE_FORM } from '../components/employees/
 import { createEmployee, listEmployees, updateEmployee } from '../services/employees';
 import { getErrorMessage } from '../lib/errors';
 import { toast } from '../store/useToastStore';
+import { useAuthStore } from '../store/useAuthStore';
 import type { Employee } from '../types';
 
 const Employees = () => {
+  const currentUserId = useAuthStore(state => state.user?.id);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -139,6 +141,7 @@ const Employees = () => {
       {isModalOpen && (
         <EmployeeFormModal
           isEditing={editingEmployee !== null}
+          isSelf={editingEmployee?.id === currentUserId}
           form={formData}
           saving={saving}
           onChange={setFormData}

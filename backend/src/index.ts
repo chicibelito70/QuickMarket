@@ -21,7 +21,13 @@ const start = async () => {
   // Se importa después de validar el entorno: el cliente de Supabase lo necesita.
   const { createApp } = await import('./app');
 
-  createApp().listen(env.PORT, '0.0.0.0', () => {
+  const { parseOrigins } = await import('./config/security');
+  const corsOrigins = parseOrigins(env.CORS_ORIGINS);
+  if (corsOrigins.length === 0) {
+    logger.warn('CORS_ORIGINS no está definida: se acepta cualquier origen (solo para desarrollo).');
+  }
+
+  createApp({ corsOrigins, trustProxy: env.TRUST_PROXY }).listen(env.PORT, '0.0.0.0', () => {
     logger.info(`🚀 QuickMarket Backend running at http://0.0.0.0:${env.PORT}`);
   });
 };
