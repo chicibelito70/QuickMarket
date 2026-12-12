@@ -73,6 +73,18 @@ describe('CORS', () => {
   });
 });
 
+describe('cabeceras de seguridad (helmet)', () => {
+  it('la CSP bloquea todo contenido y frames, porque es una API JSON', async () => {
+    const res = await request(createApp()).get('/health');
+    const csp = res.headers['content-security-policy'];
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+});
+
 describe('límite de peticiones', () => {
   it('responde 429 al pasar el límite general de la API', async () => {
     const app = createApp({ rateLimits: { api: 2 } });

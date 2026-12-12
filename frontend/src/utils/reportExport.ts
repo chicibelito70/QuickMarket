@@ -12,6 +12,30 @@ export const salesSummary = (sales: Pick<SaleDetail, 'total_amount'>[]) => {
 
 export type ExcelRow = Record<string, string | number>;
 
+export interface ExcelCell {
+  value: string | number;
+  type: StringConstructor | NumberConstructor;
+  fontWeight?: 'bold';
+}
+
+/**
+ * Convierte las filas en una hoja para `write-excel-file`.
+ * Las columnas son la unión de las claves en el orden en que aparecen; la primera fila
+ * es el encabezado en negrita. Las filas vacías ({}) quedan como separador.
+ */
+export const toSheetData = (rows: ExcelRow[]): (ExcelCell | null)[][] => {
+  const columns: string[] = [];
+  for (const row of rows) for (const key of Object.keys(row)) if (!columns.includes(key)) columns.push(key);
+
+  const header = columns.map(c => ({ value: c, type: String, fontWeight: 'bold' as const }));
+  const body = rows.map(row => columns.map(c => {
+    const value = row[c];
+    if (value === undefined || value === '') return null;
+    return typeof value === 'number' ? { value, type: Number } : { value, type: String };
+  }));
+  return [header, ...body];
+};
+
 /** Filas para Excel, con una fila vacía y una fila final de total. */
 export const buildSalesExcelRows = (sales: SaleDetail[]): ExcelRow[] => [
   ...sales.map(s => ({

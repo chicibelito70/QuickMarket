@@ -29,7 +29,21 @@ export const createApp = (options: AppOptions = {}) => {
   app.disable('x-powered-by');
   app.set('trust proxy', options.trustProxy ?? Number(process.env.TRUST_PROXY ?? 0));
   app.use(requestLogger);
-  app.use(helmet());
+  // Es una API JSON: no sirve HTML, scripts ni estilos, así que la CSP lo bloquea todo
+  // y prohíbe incrustarla en frames. HSTS solo tiene efecto detrás de HTTPS.
+  app.use(helmet({
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+      },
+    },
+    crossOriginResourcePolicy: { policy: 'same-site' },
+    referrerPolicy: { policy: 'no-referrer' },
+  }));
   app.use(cors(buildCorsOptions(corsOrigins)));
   app.use(express.json({ limit: '100kb' }));
 
