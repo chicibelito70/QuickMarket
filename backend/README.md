@@ -45,10 +45,22 @@ transacción. Solo `service_role` puede ejecutarla, así que las ventas pasan si
 
 La respuesta incluye `saleId`, `ncf` y los montos registrados para imprimir el ticket.
 
+## CORS y límite de peticiones
+
+- `CORS_ORIGINS`: orígenes del frontend permitidos, separados por coma
+  (`https://pos.quickmarket.do,http://localhost:5173`). Es obligatoria en producción; un origen
+  que no está en la lista recibe 403. Sin la variable (solo en desarrollo) se acepta cualquier
+  origen para poder usar el POS desde el celular en la red local.
+- Límite por IP en `/api`: 600 peticiones cada 15 minutos. Crear o editar empleados: 30 cada 15
+  minutos. Al pasarlo responde 429 con las cabeceras `RateLimit-*`. `/health` no cuenta.
+- `TRUST_PROXY`: número de proxies delante del servidor (por ejemplo `1` detrás de un balanceador),
+  para que el límite use la IP real del cliente.
+
 ## Autenticación
 
 `authenticate` valida el Bearer token, carga el perfil y rechaza cuentas sin perfil o inactivas (403).
 `requireRole([...])` limita la ruta a los roles indicados.
+Un admin no puede desactivar su propia cuenta ni quitarse el rol de administrador (400).
 
 ## Endpoints
 

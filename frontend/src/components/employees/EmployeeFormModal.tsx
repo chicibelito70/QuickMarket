@@ -11,6 +11,8 @@ const ROLES: { value: Role; label: string }[] = [
 
 interface EmployeeFormModalProps {
   isEditing: boolean;
+  /** El admin edita su propio perfil: no puede cambiar su rol ni desactivarse. */
+  isSelf?: boolean;
   form: EmployeeFormState;
   saving: boolean;
   onChange: (form: EmployeeFormState) => void;
@@ -21,7 +23,7 @@ interface EmployeeFormModalProps {
 const labelClass = 'text-xs font-black text-slate-500 uppercase tracking-widest ml-1';
 const inputClass = 'w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-primary-500 font-bold transition-all';
 
-export const EmployeeFormModal = ({ isEditing, form, saving, onChange, onSubmit, onClose }: EmployeeFormModalProps) => (
+export const EmployeeFormModal = ({ isEditing, isSelf = false, form, saving, onChange, onSubmit, onClose }: EmployeeFormModalProps) => (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
     <div role="dialog" aria-modal="true" aria-labelledby="employee-modal-title" className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
       <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/30">
@@ -124,6 +126,7 @@ export const EmployeeFormModal = ({ isEditing, form, saving, onChange, onSubmit,
                   key={value}
                   type="button"
                   aria-pressed={form.role === value}
+                  disabled={isSelf}
                   onClick={() => onChange({ ...form, role: value })}
                   className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase transition-all border ${
                     form.role === value
@@ -138,7 +141,11 @@ export const EmployeeFormModal = ({ isEditing, form, saving, onChange, onSubmit,
           </div>
         </div>
 
-        {isEditing && (
+        {isSelf && (
+          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">No puedes cambiar tu propio rol ni desactivar tu cuenta.</p>
+        )}
+
+        {isEditing && !isSelf && (
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
             <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-700/50">
               <div className="flex items-center gap-3">

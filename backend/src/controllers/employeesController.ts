@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { supabase } from '../lib/supabase';
-import { conflict, HttpError } from '../lib/httpError';
+import { badRequest, conflict, HttpError } from '../lib/httpError';
 import { parseInput } from '../lib/validation';
 import { createEmployeeSchema, employeeIdSchema, updateEmployeeSchema } from '../schemas/employeeSchemas';
 
@@ -64,6 +64,12 @@ export const createEmployee = async (req: Request, res: Response) => {
 export const updateEmployee = async (req: Request, res: Response) => {
   const id = parseInput(employeeIdSchema, req.params.id);
   const changes = parseInput(updateEmployeeSchema, req.body);
+
+  // Un admin no puede bloquearse ni quitarse el rol: podría quedar el sistema sin administrador.
+  if (id === req.user?.id) {
+    if (changes.is_active === false) throw badRequest('No puedes desactivar tu propia cuenta.');
+    if (changes.role !== undefined && changes.role !== 'admin') throw badRequest('No puedes quitarte el rol de administrador.');
+  }
 
   try {
     const { error: profileError } = await supabase.from('profiles').update(changes).eq('id', id);
