@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Download, Table as TableIcon, FilePieChart, Loader2, TrendingUp, ShoppingBag, DollarSign, Package } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { listSalesWithDetails } from '../services/sales';
@@ -11,7 +10,7 @@ import { ReportTable } from '../components/reports/ReportTable';
 import { SaleDetailModal } from '../components/reports/SaleDetailModal';
 import { ProductDetailModal } from '../components/reports/ProductDetailModal';
 import {
-  buildInventoryExcelRows, buildInventoryPdfTable, buildSalesExcelRows, buildSalesPdfTable, salesSummary,
+  buildInventoryExcelRows, buildInventoryPdfTable, buildSalesExcelRows, buildSalesPdfTable, salesSummary, toSheetData,
 } from '../utils/reportExport';
 import type { Product, SaleDetail } from '../types';
 
@@ -49,14 +48,20 @@ const Reports = () => {
 
   const summary = salesSummary(sales);
 
-  const exportToExcel = () => {
+  const exportToExcel = async () => {
     const rows = reportType === 'sales' ? buildSalesExcelRows(sales) : buildInventoryExcelRows(products);
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, reportType === 'sales' ? "Ventas" : "Inventario");
-    XLSX.writeFile(wb, `Reporte_${reportType}_${startDate}_a_${endDate}.xlsx`);
+    try {
+      // Se carga solo al exportar para no agrandar el bundle inicial.
+      const { default: writeXlsxFile } = await import('write-excel-file');
+      await writeXlsxFile(toSheetData(rows), {
+        sheet: reportType === 'sales' ? 'Ventas' : 'Inventario',
+        fileName: `Reporte_${reportType}_${startDate}_a_${endDate}.xlsx`,
+      });
+    } catch (err) {
+      console.error('Error exporting Excel:', err);
+      toast.error('No se pudo generar el archivo de Excel.');
+    }
   };
-
   const exportToPDF = () => {
     const doc = new jsPDF();
     doc.setFontSize(18);

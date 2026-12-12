@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildInventoryExcelRows, buildInventoryPdfTable, buildSalesExcelRows, buildSalesPdfTable, inventoryValue, salesSummary,
+  toSheetData,
 } from './reportExport';
 import type { Product, SaleDetail } from '../types';
 
@@ -41,6 +42,26 @@ describe('exportaciones de ventas', () => {
     const { head, body } = buildSalesPdfTable(sales);
     expect(head[0]).toHaveLength(5);
     expect(body.at(-1)).toEqual(['', '', '', 'GRAN TOTAL REV.', '$15.50']);
+  });
+});
+
+describe('toSheetData', () => {
+  it('arma encabezado en negrita, conserva números y deja vacías las celdas sin dato', () => {
+    const data = toSheetData([{ ID: 's1', TOTAL: 10 }, {}, { METODO_PAGO: 'GRAN TOTAL', TOTAL: 10 }]);
+
+    expect(data[0]).toEqual([
+      { value: 'ID', type: String, fontWeight: 'bold' },
+      { value: 'TOTAL', type: String, fontWeight: 'bold' },
+      { value: 'METODO_PAGO', type: String, fontWeight: 'bold' },
+    ]);
+    expect(data[1]).toEqual([{ value: 's1', type: String }, { value: 10, type: Number }, null]);
+    expect(data[2]).toEqual([null, null, null]);
+    expect(data[3]).toEqual([null, { value: 10, type: Number }, { value: 'GRAN TOTAL', type: String }]);
+  });
+
+  it('el reporte de ventas completo se convierte sin perder filas', () => {
+    const rows = buildSalesExcelRows([sale('s1', 5)]);
+    expect(toSheetData(rows)).toHaveLength(rows.length + 1);
   });
 });
 

@@ -1,0 +1,25 @@
+# Configuración de gitleaks: reglas por defecto más una para claves de Supabase.
+title = "QuickMarket"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase secret / service role key"
+regex = '''sb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]
+
+# Valores de ejemplo y de prueba que no son secretos reales.
+[allowlist]
+description = "Ejemplos y datos falsos de las pruebas"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)package-lock\.json$''',
+]
+regexes = [
+  '''tu_clave_servicio_supabase''',
+  '''tu_clave_anon_supabase''',
+  '''cambia_esta_clave''',
+  '''super-secret-key''',
+]

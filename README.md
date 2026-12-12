@@ -140,6 +140,63 @@ Tablas principales:
 
 ---
 
+## 🔒 Seguridad
+
+- **Base de datos:** RLS en todas las tablas. Un usuario no puede cambiar su rol ni su estado; las
+  cuentas inactivas no leen nada; ventas, compras y caja solo se escriben desde el backend.
+  Detalle por rol en [`supabase/README.md`](supabase/README.md).
+- **API:** token de Supabase en cada petición, rol por ruta, validación con zod, totales y NCF
+  calculados en el servidor, CORS con lista de orígenes, límite de peticiones por IP y cabeceras
+  de `helmet` (CSP que bloquea todo contenido: es una API JSON).
+- **CI:** lint, tipos, pruebas (incluidas las de SQL y RLS sobre PostgreSQL en memoria), build,
+  `npm audit` (falla con vulnerabilidades altas o críticas en producción), comprobación de que el
+  bundle no contiene la service role key, y escaneo de secretos con gitleaks en todo el historial.
+
+**Vulnerabilidades moderadas conocidas** (no bloquean el CI):
+- Backend: `qs` (dependencia de Express), ataques de denegación de servicio con formatos de array
+  que la API no usa (solo recibe JSON).
+- Frontend: `glob`/`minimatch` dentro de `write-excel-file` (ReDoS con patrones de archivo); no se
+  ejecutan con datos del usuario.
+
+`xlsx` (SheetJS) se reemplazó por `write-excel-file` porque la versión de npm tiene vulnerabilidades
+altas sin arreglo. `jspdf` se actualizó a la 4 (y `jspdf-autotable` a la 5) para corregir `dompurify`.
+
+## 🚢 Checklist de despliegue
+
+**Antes de cada despliegue**
+- [ ] El CI de la rama está en verde (incluidos *Audit dependencies* y *Secret scan*).
+- [ ] Respaldo de la base: en Supabase, *Database → Backups* (o `pg_dump`) antes de aplicar migraciones.
+
+**Base de datos (Supabase)**
+- [ ] Aplicar las migraciones pendientes de `supabase/migrations`, **en orden**
+      (`supabase db push`, o cada archivo en el SQL Editor).
+- [ ] Desplegar el backend **en la misma ventana** que las migraciones: `create_sale` cambió de firma en la tarea 7.
+- [ ] Si la migración avisa de categorías duplicadas o de varios registros de caja en un mismo día,
+      unificarlos y volver a aplicarla.
+- [ ] Configurar en `invoice_sequences` el rango autorizado por la DGII (`next_number`, `max_number`, `valid_until`).
+
+**Backend**
+- [ ] `NODE_ENV=production`.
+- [ ] `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` como secretos del servidor, nunca en el repositorio ni en el frontend.
+- [ ] `CORS_ORIGINS` con la URL exacta del frontend (obligatoria en producción; sin ella el servidor no arranca).
+- [ ] `TRUST_PROXY=1` si hay un balanceador o proxy delante.
+- [ ] `TAX_RATE` coincide con `VITE_TAX_RATE` del frontend.
+- [ ] Servido solo por HTTPS.
+
+**Frontend**
+- [ ] `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (la clave pública *anon*, no la service role) y `VITE_API_URL`.
+- [ ] Servido por HTTPS: la cámara del POS no funciona en HTTP fuera de `localhost`.
+
+**Después de desplegar**
+- [ ] `GET /health` responde `ok`.
+- [ ] Prueba de humo: login de admin, crear un cajero, venta con ticket y con crédito fiscal, cierre de caja.
+- [ ] Desde la consola del navegador como cajero, `supabase.from('profiles').update({ role: 'admin' })` debe fallar.
+- [ ] Cambiar la contraseña del admin inicial.
+
+**Si una clave se expuso** (en un commit, un log o un chat)
+- [ ] Rotarla en Supabase (*Project Settings → API*), actualizar los secretos del servidor y redesplegar.
+- [ ] Borrarla del historial no basta: una clave publicada se considera comprometida.
+
 ## 📝 Versión Actual: 1.0 (Lanzamiento Final)
 Este proyecto ha sido desarrollado siguiendo estándares de código limpio y una arquitectura orientada a la seguridad del administrador.
 

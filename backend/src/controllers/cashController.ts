@@ -22,7 +22,7 @@ interface CashMovement {
   created_at?: string;
 }
 
-const amount = z.coerce.number({ invalid_type_error: 'debe ser un número' }).finite().nonnegative();
+const amount = z.coerce.number({ error: 'debe ser un número' }).finite().nonnegative();
 
 const movementSchema = z.object({
   type: z.enum(['income', 'expense', 'withdrawal']),
