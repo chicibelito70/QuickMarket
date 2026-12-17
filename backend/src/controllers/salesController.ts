@@ -101,7 +101,10 @@ export const createSale = async (req: Request, res: Response) => {
     p_customer_rnc: input.customer_rnc ?? null,
   });
 
-  if (error) throw mapBusinessError(error);
+  if (error) {
+    console.error('create_sale RPC error:', error);
+    throw mapBusinessError(error);
+  }
 
   const sale = (Array.isArray(data) ? data[0] : data) as CreateSaleRow | null;
   if (!sale?.sale_id) throw new Error('create_sale no devolvió la venta');
