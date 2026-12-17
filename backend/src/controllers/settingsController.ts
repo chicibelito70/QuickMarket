@@ -14,6 +14,10 @@ const DEFAULT_SETTINGS = {
   tax_rate: 0.18,
   currency: 'DOP',
   default_min_stock: 10,
+  role_permissions: {
+    supervisor: ['billing', 'cash', 'inventory', 'purchases', 'reports'],
+    cashier: ['billing', 'cash'],
+  },
 };
 
 export const getSettings = async (_req: Request, res: Response) => {

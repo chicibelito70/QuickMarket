@@ -1,5 +1,12 @@
 import { api } from '../lib/api';
 
+export type ModulePermission = 'billing' | 'cash' | 'inventory' | 'purchases' | 'reports';
+
+export interface RolePermissions {
+  supervisor: ModulePermission[];
+  cashier: ModulePermission[];
+}
+
 export interface StoreSettings {
   id?: number;
   store_name: string;
@@ -10,6 +17,7 @@ export interface StoreSettings {
   tax_rate: number;
   currency: string;
   default_min_stock: number;
+  role_permissions?: RolePermissions;
   updated_at?: string;
 }
 
