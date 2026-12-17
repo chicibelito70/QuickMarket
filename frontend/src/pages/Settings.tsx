@@ -1,7 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Loader2, Store, Receipt, Package, CheckCircle2, AlertCircle } from 'lucide-react';
-import { getSettings, updateSettings, type StoreSettings } from '../services/settings';
+import { Save, Loader2, Store, Receipt, Package, Shield, CheckCircle2, AlertCircle } from 'lucide-react';
+import { getSettings, updateSettings, type ModulePermission, type RolePermissions, type StoreSettings } from '../services/settings';
 import { getErrorMessage } from '../lib/errors';
+
+const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
+  supervisor: ['billing', 'cash', 'inventory', 'purchases', 'reports'],
+  cashier: ['billing', 'cash'],
+};
+
+const MODULE_LABELS: { key: ModulePermission; label: string }[] = [
+  { key: 'billing', label: 'Facturación (POS)' },
+  { key: 'cash', label: 'Caja' },
+  { key: 'inventory', label: 'Inventario' },
+  { key: 'purchases', label: 'Compras' },
+  { key: 'reports', label: 'Reportes' },
+];
 
 const Settings: React.FC = () => {
   const [form, setForm] = useState<StoreSettings>({
@@ -13,6 +26,7 @@ const Settings: React.FC = () => {
     tax_rate: 0.18,
     currency: 'DOP',
     default_min_stock: 10,
+    role_permissions: DEFAULT_ROLE_PERMISSIONS,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,6 +65,7 @@ const Settings: React.FC = () => {
         tax_rate: Number(form.tax_rate),
         currency: form.currency,
         default_min_stock: Number(form.default_min_stock),
+        role_permissions: form.role_permissions ?? DEFAULT_ROLE_PERMISSIONS,
       });
       setForm(updated);
       setSaved(true);
@@ -208,6 +223,54 @@ const Settings: React.FC = () => {
               onChange={e => setForm({ ...form, default_min_stock: Number(e.target.value) })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
             />
+          </div>
+        </section>
+
+        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+          <div className="flex items-center gap-2 text-slate-800 dark:text-white font-bold">
+            <Shield size={18} className="text-primary-600" />
+            <h2>Permisos por Rol</h2>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            El rol Administrador siempre tiene acceso completo. Configura los módulos visibles para Supervisor y Cajero.
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {(['supervisor', 'cashier'] as const).map(roleKey => {
+              const current = form.role_permissions?.[roleKey] ?? DEFAULT_ROLE_PERMISSIONS[roleKey];
+              const toggle = (mod: ModulePermission) => {
+                const next = current.includes(mod)
+                  ? current.filter(m => m !== mod)
+                  : [...current, mod];
+                setForm({
+                  ...form,
+                  role_permissions: {
+                    ...(form.role_permissions ?? DEFAULT_ROLE_PERMISSIONS),
+                    [roleKey]: next,
+                  },
+                });
+              };
+              return (
+                <div key={roleKey} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    {roleKey === 'supervisor' ? 'Supervisor' : 'Cajero'}
+                  </h3>
+                  <div className="space-y-2">
+                    {MODULE_LABELS.map(m => (
+                      <label key={m.key} className="flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={current.includes(m.key)}
+                          onChange={() => toggle(m.key)}
+                          className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                        />
+                        {m.label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
 
