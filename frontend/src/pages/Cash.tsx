@@ -159,7 +159,17 @@ const Cash = () => {
       {modal === 'close' && (
         <CloseShiftModal
           expected={expected}
-          onConfirm={async (realCash) => { await closeShift(realCash); toast.success('Turno cerrado'); }}
+          onConfirm={async (realCash) => {
+            await closeShift(realCash);
+            const diff = realCash - expected;
+            if (Math.abs(diff) < 0.01) {
+              toast.success('Turno cerrado: caja cuadrada.');
+            } else if (diff > 0) {
+              toast.success(`Turno cerrado: sobrante de $${money(diff)}.`);
+            } else {
+              toast.error(`Turno cerrado: faltante de $${money(Math.abs(diff))}.`);
+            }
+          }}
           onClose={() => setModal(null)}
         />
       )}

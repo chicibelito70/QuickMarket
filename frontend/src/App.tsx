@@ -7,6 +7,7 @@ import Billing from './pages/Billing';
 import Inventory from './pages/Inventory';
 import Employees from './pages/Employees';
 import Settings from './pages/Settings';
+import Customers from './pages/Customers';
 import { Settings as SettingsIcon } from 'lucide-react';
 import Reports from './pages/Reports';
 import Cash from './pages/Cash';
@@ -311,6 +312,11 @@ function App() {
                   <Route path="/cash" element={
                     <ProtectedRoute allowedRoles={['admin', 'supervisor', 'cashier']}>
                       <Cash />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/customers" element={
+                    <ProtectedRoute allowedRoles={['admin', 'supervisor', 'cashier']}>
+                      <Customers />
                     </ProtectedRoute>
                   } />
                   <Route path="/inventory" element={
