@@ -128,7 +128,11 @@ export const useBillingStore = create<BillingState>((set, get) => ({
   getTotals: () => {
     const { cart, taxRate } = get();
     return calculateTotals(
-      cart.map(item => ({ price: item.price, quantity: item.quantity, taxRate: item.tax_rate })),
+      cart.map(item => ({
+        price: item.price,
+        quantity: item.quantity,
+        taxRate: taxRate === 0 ? 0 : item.tax_rate,
+      })),
       taxRate,
     );
   },
