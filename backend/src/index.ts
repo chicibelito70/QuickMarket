@@ -11,7 +11,7 @@ const start = async () => {
   } catch (err) {
     if (err instanceof EnvValidationError) {
       logger.fatal(err.message);
-      logger.fatal('Revisa backend/.env (usa backend/.env.example como guía).');
+      logger.fatal('Revisa backend/.env.');
     } else {
       logger.fatal({ err }, 'Error al leer la configuración');
     }
