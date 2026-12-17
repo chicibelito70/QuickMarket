@@ -6,6 +6,7 @@ import salesRoutes from './routes/salesRoutes';
 import employeesRoutes from './routes/employeesRoutes';
 import cashRoutes from './routes/cashRoutes';
 import purchasesRoutes from './routes/purchasesRoutes';
+import settingsRoutes from './routes/settingsRoutes';
 import { requestLogger } from './middleware/requestLogger';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { buildCorsOptions, DEFAULT_RATE_LIMITS, parseOrigins, type RateLimits } from './config/security';
@@ -76,6 +77,7 @@ export const createApp = (options: AppOptions = {}) => {
   app.use('/api/employees', sensitiveLimiter, employeesRoutes);
   app.use('/api/cash', cashRoutes);
   app.use('/api/purchases', purchasesRoutes);
+  app.use('/api/settings', settingsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
