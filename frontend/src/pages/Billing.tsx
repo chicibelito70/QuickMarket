@@ -153,6 +153,23 @@ const Billing = () => {
     barcodeInputRef.current?.focus();
   };
 
+  React.useEffect(() => {
+    if (success) {
+      barcodeInputRef.current?.focus();
+    }
+  }, [success]);
+
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2' && cart.length > 0 && !isProcessing) {
+        e.preventDefault();
+        handleCheckout();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   const handleCheckout = async () => {
     if (cart.length === 0) return;
 
