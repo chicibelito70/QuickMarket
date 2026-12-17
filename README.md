@@ -17,11 +17,19 @@
 - **CRUD de Productos**: Interfaz intuitiva para registrar, editar y monitorear productos con SKUs únicos.
 - **Alertas de Reposición**: Indicadores visuales para productos con stock crítico o agotados.
 
-### 🛡️ Seguridad y Roles (RBAC)
-- **Administrador**: Control total sobre empleados, inventario y reportes financieros.
-- **Supervisor**: Gestión de inventario y auditoría de reportes (sin acceso a personal).
-- **Cajero**: Acceso restringido únicamente a Facturación y Dashboard básico.
+### 🛡️ Seguridad, Roles (RBAC) y Configuración
+- **Administrador**: Control total sobre empleados, inventario, reportes financieros y **Configuración del Sistema** (`/settings`).
+- **Supervisor**: Gestión de inventario y auditoría de reportes (permisos configurables desde `/settings`).
+- **Cajero**: Acceso a Facturación, Caja y Clientes/Fiado (permisos configurables desde `/settings`).
 - **Control de Acceso**: Capacidad de activar/desactivar cuentas de usuario de forma instantánea.
+- **Panel de Configuración (`/settings`)**: Personalización de datos del negocio (nombre, RNC, teléfono, dirección, pie de recibo), tasa de ITBIS (incluyendo `0 %` para colmados), turno de caja obligatorio para facturar, impresión automática de PDF y habilitación de NCF (DGII).
+
+### 🤝 Clientes y Fiado (Cuentas por Cobrar)
+- **Gestión de Clientes (`/customers`)**: Registro de clientes frecuentes, control de saldo pendiente, registro de fiados y abonos.
+
+### 💵 Caja y Facturación Rápida (POS)
+- **Atajos de Caja**: Foco automático al buscador de código de barras tras cada venta y tecla rápida `F2` para confirmar.
+- **Arqueo de Turno**: Validación de turno abierto antes de facturar y cálculo de sobrante/faltante al cerrar turno.
 
 ### 📊 Inteligencia de Negocio
 - **Dashboard Analítico**: Métricas de ingresos totales, promedio de ticket y transacciones.
