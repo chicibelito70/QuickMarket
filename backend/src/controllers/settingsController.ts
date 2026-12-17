@@ -15,6 +15,8 @@ const DEFAULT_SETTINGS = {
   currency: 'DOP',
   default_min_stock: 10,
   require_cash_shift_for_billing: true,
+  auto_print_receipt: true,
+  enable_ncf: true,
   role_permissions: {
     supervisor: ['billing', 'cash', 'inventory', 'purchases', 'reports'],
     cashier: ['billing', 'cash'],

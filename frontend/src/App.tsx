@@ -19,6 +19,12 @@ import { UserCard } from './components/UserCard';
 import { useAuthStore } from './store/useAuthStore';
 import { useThemeStore } from './store/useThemeStore';
 import { supabase } from './lib/supabase';
+import { getSettings, type ModulePermission, type RolePermissions } from './services/settings';
+
+const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
+  supervisor: ['billing', 'cash', 'inventory', 'purchases', 'reports'],
+  cashier: ['billing', 'cash'],
+};
 
 // Layout Component
 interface SidebarItemProps {
@@ -57,6 +63,26 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
   
   const role = profile?.role || 'cashier';
   const isActive = profile?.is_active !== false;
+  const [rolePermissions, setRolePermissions] = React.useState<RolePermissions>(DEFAULT_ROLE_PERMISSIONS);
+
+  React.useEffect(() => {
+    if (!user) return;
+    getSettings()
+      .then((s) => {
+        if (s.role_permissions) {
+          setRolePermissions(s.role_permissions);
+        }
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const canAccess = (mod: ModulePermission): boolean => {
+    if (role === 'admin') return true;
+    if (role === 'supervisor' || role === 'cashier') {
+      return rolePermissions[role]?.includes(mod) ?? false;
+    }
+    return false;
+  };
 
   const toggleMobileMenu = () => setIsMobileMenuOpen(!isMobileMenuOpen);
 
