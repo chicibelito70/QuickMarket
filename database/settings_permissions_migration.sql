@@ -6,3 +6,6 @@ ADD COLUMN IF NOT EXISTS role_permissions JSONB NOT NULL DEFAULT '{
   "supervisor": ["billing", "cash", "inventory", "purchases", "reports"],
   "cashier": ["billing", "cash"]
 }'::jsonb;
+
+ALTER TABLE public.settings
+ADD COLUMN IF NOT EXISTS require_cash_shift_for_billing BOOLEAN NOT NULL DEFAULT true;

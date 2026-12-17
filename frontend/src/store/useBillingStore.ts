@@ -43,6 +43,7 @@ interface BillingState {
   cart: CartItem[];
   isProcessing: boolean;
   taxRate: number;
+  setTaxRate: (taxRate: number) => void;
   addToCart: (product: CartProductInput) => void;
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
@@ -61,6 +62,7 @@ export const useBillingStore = create<BillingState>((set, get) => ({
   cart: [],
   isProcessing: false,
   taxRate: TAX_RATE,
+  setTaxRate: (taxRate) => set({ taxRate }),
 
   addToCart: (input) => {
     const price = toNumber(input.price);

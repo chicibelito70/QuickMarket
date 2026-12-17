@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS = {
   tax_rate: 0.18,
   currency: 'DOP',
   default_min_stock: 10,
+  require_cash_shift_for_billing: true,
   role_permissions: {
     supervisor: ['billing', 'cash', 'inventory', 'purchases', 'reports'],
     cashier: ['billing', 'cash'],

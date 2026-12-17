@@ -26,6 +26,7 @@ const Settings: React.FC = () => {
     tax_rate: 0.18,
     currency: 'DOP',
     default_min_stock: 10,
+    require_cash_shift_for_billing: true,
     role_permissions: DEFAULT_ROLE_PERMISSIONS,
   });
   const [loading, setLoading] = useState(true);
@@ -65,6 +66,7 @@ const Settings: React.FC = () => {
         tax_rate: Number(form.tax_rate),
         currency: form.currency,
         default_min_stock: Number(form.default_min_stock),
+        require_cash_shift_for_billing: form.require_cash_shift_for_billing ?? true,
         role_permissions: form.role_permissions ?? DEFAULT_ROLE_PERMISSIONS,
       });
       setForm(updated);
@@ -203,6 +205,18 @@ const Settings: React.FC = () => {
                 onChange={e => setForm({ ...form, receipt_footer: e.target.value })}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
               />
+            </div>
+
+            <div className="md:col-span-2 pt-2">
+              <label className="flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.require_cash_shift_for_billing ?? true}
+                  onChange={e => setForm({ ...form, require_cash_shift_for_billing: e.target.checked })}
+                  className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                />
+                Exigir turno de caja abierto (monto inicial) para poder facturar
+              </label>
             </div>
           </div>
         </section>
