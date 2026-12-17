@@ -6,6 +6,8 @@ import Dashboard from './pages/Dashboard';
 import Billing from './pages/Billing';
 import Inventory from './pages/Inventory';
 import Employees from './pages/Employees';
+import Settings from './pages/Settings';
+import { Settings as SettingsIcon } from 'lucide-react';
 import Reports from './pages/Reports';
 import Cash from './pages/Cash';
 import Purchases from './pages/Purchases';
@@ -113,7 +115,10 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
             </>
           )}
           {role === 'admin' && (
-            <SidebarItem icon={Users} label="Empleados" href="/employees" onClick={toggleMobileMenu} />
+            <>
+              <SidebarItem icon={Users} label="Empleados" href="/employees" onClick={toggleMobileMenu} />
+              <SidebarItem icon={SettingsIcon} label="Configuración" href="/settings" onClick={toggleMobileMenu} />
+            </>
           )}
           {(role === 'admin' || role === 'supervisor') && (
             <SidebarItem icon={FileText} label="Reportes" href="/reports" onClick={toggleMobileMenu} />
@@ -164,7 +169,10 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
           )}
 
           {role === 'admin' && (
-            <SidebarItem icon={Users} label="Empleados" href="/employees" />
+            <>
+              <SidebarItem icon={Users} label="Empleados" href="/employees" />
+              <SidebarItem icon={SettingsIcon} label="Configuración" href="/settings" />
+            </>
           )}
 
           {(role === 'admin' || role === 'supervisor') && (
@@ -292,6 +300,11 @@ function App() {
                   <Route path="/employees" element={
                     <ProtectedRoute allowedRoles={['admin']}>
                       <Employees />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/settings" element={
+                    <ProtectedRoute allowedRoles={['admin']}>
+                      <Settings />
                     </ProtectedRoute>
                   } />
                   <Route path="/reports" element={
