@@ -17,6 +17,7 @@ export interface StoreSettings {
   tax_rate: number;
   currency: string;
   default_min_stock: number;
+  require_cash_shift_for_billing?: boolean;
   role_permissions?: RolePermissions;
   updated_at?: string;
 }

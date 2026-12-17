@@ -15,13 +15,28 @@ import { findProductBySku, searchProducts } from '../services/products';
 import { generateInvoicePDF } from '../utils/invoiceGenerator';
 import { calculatePayment, validateInvoiceCustomer } from '../utils/invoiceHelpers';
 import { commonTaxRate } from '../utils/taxLabel';
+import { getSettings } from '../services/settings';
 import type { InvoiceType, PaymentMethod, Product } from '../types';
 
 const MIN_SEARCH_LENGTH = 2;
 const SEARCH_DEBOUNCE_MS = 300;
 
 const Billing = () => {
-  const { cart, addToCart, removeFromCart, updateQuantity, getTotals, isProcessing, completeSale, taxRate } = useBillingStore();
+  const { cart, addToCart, removeFromCart, updateQuantity, getTotals, isProcessing, completeSale, taxRate, setTaxRate } = useBillingStore();
+  const [requireCashShift, setRequireCashShift] = useState(true);
+
+  React.useEffect(() => {
+    getSettings()
+      .then((s) => {
+        if (s.tax_rate !== undefined && s.tax_rate !== null) {
+          setTaxRate(Number(s.tax_rate));
+        }
+        if (s.require_cash_shift_for_billing !== undefined) {
+          setRequireCashShift(Boolean(s.require_cash_shift_for_billing));
+        }
+      })
+      .catch(() => {});
+  }, [setTaxRate]);
   const { cashStatus, fetchCashStatus, updateCash } = useCashStore();
   const { profile } = useAuthStore();
   const isAdminOrSupervisor = profile?.role === 'admin' || profile?.role === 'supervisor';
@@ -138,6 +153,12 @@ const Billing = () => {
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
+
+    if (requireCashShift && !shiftStarted) {
+      setError('Debes iniciar el turno e indicar el monto inicial en caja antes de facturar.');
+      setShowCashControl(true);
+      return;
+    }
 
     const customerError = validateInvoiceCustomer(invoiceType, { name: customerName, rnc: customerRnc });
     if (customerError) {

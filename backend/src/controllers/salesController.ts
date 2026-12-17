@@ -4,6 +4,22 @@ import { conflict, notFound, unauthorized } from '../lib/httpError';
 import { mapBusinessError } from '../lib/dbErrors';
 import { parseInput } from '../lib/validation';
 import { getTaxRate } from '../config/tax';
+
+const getConfiguredTaxRate = async (): Promise<number> => {
+  try {
+    const { data, error } = await supabase
+      .from('settings')
+      .select('tax_rate')
+      .eq('id', 1)
+      .maybeSingle();
+    if (!error && data && data.tax_rate !== null && data.tax_rate !== undefined) {
+      return Number(data.tax_rate);
+    }
+  } catch {
+    // Fallback to env/default tax rate if settings table is unavailable
+  }
+  return getTaxRate();
+};
 import { createSaleSchema } from '../schemas/transactionSchemas';
 import { calculateSaleTotals, mergeLines, type PricedLine } from '../services/saleCalculator';
 
@@ -68,7 +84,7 @@ export const createSale = async (req: Request, res: Response) => {
     const { price, taxRate } = pricing.get(l.product_id)!;
     return { ...l, unit_price: price, tax_rate: taxRate };
   });
-  const totals = calculateSaleTotals(priced, getTaxRate());
+  const totals = calculateSaleTotals(priced, await getConfiguredTaxRate());
 
   const { data, error } = await supabase.rpc('create_sale', {
     p_user_id: userId,
