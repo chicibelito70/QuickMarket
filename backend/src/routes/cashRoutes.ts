@@ -8,7 +8,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/status', requireRole(['admin', 'supervisor', 'cashier']), asyncHandler(getCashStatus));
-router.post('/update', requireRole(['admin', 'supervisor']), asyncHandler(updateCashSettings));
+router.post('/update', requireRole(['admin', 'supervisor', 'cashier']), asyncHandler(updateCashSettings));
 router.post('/move', requireRole(['admin', 'supervisor']), asyncHandler(addCashMovement));
 router.post('/close-shift', requireRole(['admin', 'supervisor', 'cashier']), asyncHandler(closeShift));
 

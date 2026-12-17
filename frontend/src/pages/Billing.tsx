@@ -15,7 +15,7 @@ import { findProductBySku, searchProducts } from '../services/products';
 import { generateInvoicePDF } from '../utils/invoiceGenerator';
 import { calculatePayment, validateInvoiceCustomer } from '../utils/invoiceHelpers';
 import { commonTaxRate } from '../utils/taxLabel';
-import { getSettings } from '../services/settings';
+import { getSettings, type StoreSettings } from '../services/settings';
 import type { InvoiceType, PaymentMethod, Product } from '../types';
 
 const MIN_SEARCH_LENGTH = 2;
@@ -24,10 +24,12 @@ const SEARCH_DEBOUNCE_MS = 300;
 const Billing = () => {
   const { cart, addToCart, removeFromCart, updateQuantity, getTotals, isProcessing, completeSale, taxRate, setTaxRate } = useBillingStore();
   const [requireCashShift, setRequireCashShift] = useState(true);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings | null>(null);
 
   React.useEffect(() => {
     getSettings()
       .then((s) => {
+        setStoreSettings(s);
         if (s.tax_rate !== undefined && s.tax_rate !== null) {
           setTaxRate(Number(s.tax_rate));
         }
@@ -183,22 +185,24 @@ const Billing = () => {
     // El ticket usa los montos que calculó y registró el servidor.
     const { totals } = result;
     const { received, change } = calculatePayment(totals.total, cashReceived, paymentMethod === 'cash');
-    try {
-      setInvoiceInfo(generateInvoicePDF({
-        cart: currentCart,
-        totals: { ...totals, taxRate },
-        saleId: result.saleId,
-        paymentMethod,
-        invoiceType,
-        ncf: result.ncf,
-        received,
-        change,
-        customer,
-      }));
-    } catch (err) {
-      // La venta ya quedó registrada: solo falló el PDF.
-      console.error('Error generating invoice PDF:', err);
-      toast.error('La venta se registró, pero no se pudo generar el PDF.');
+    if (storeSettings?.auto_print_receipt !== false) {
+      try {
+        setInvoiceInfo(generateInvoicePDF({
+          cart: currentCart,
+          totals: { ...totals, taxRate },
+          saleId: result.saleId,
+          paymentMethod,
+          invoiceType,
+          ncf: result.ncf,
+          received,
+          change,
+          customer,
+        }));
+      } catch (err) {
+        // La venta ya quedó registrada: solo falló el PDF.
+        console.error('Error generating invoice PDF:', err);
+        toast.error('La venta se registró, pero no se pudo generar el PDF.');
+      }
     }
 
     resetSaleForm();
@@ -267,16 +271,18 @@ const Billing = () => {
               </div>
             )}
             beforePayment={
-              <InvoiceOptions
-                invoiceType={invoiceType}
-                onInvoiceTypeChange={setInvoiceType}
-                customerName={customerName}
-                customerRnc={customerRnc}
-                onCustomerNameChange={setCustomerName}
-                onCustomerRncChange={setCustomerRnc}
-                shiftStarted={shiftStarted}
-                onOpenCashControl={isAdminOrSupervisor ? () => setShowCashControl(true) : undefined}
-              />
+              storeSettings?.enable_ncf !== false ? (
+                <InvoiceOptions
+                  invoiceType={invoiceType}
+                  onInvoiceTypeChange={setInvoiceType}
+                  customerName={customerName}
+                  customerRnc={customerRnc}
+                  onCustomerNameChange={setCustomerName}
+                  onCustomerRncChange={setCustomerRnc}
+                  shiftStarted={shiftStarted}
+                  onOpenCashControl={isAdminOrSupervisor ? () => setShowCashControl(true) : undefined}
+                />
+              ) : null
             }
             afterPayment={paymentMethod === 'cash' && (
               <CashReceivedInput

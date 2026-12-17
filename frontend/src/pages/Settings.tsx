@@ -27,6 +27,8 @@ const Settings: React.FC = () => {
     currency: 'DOP',
     default_min_stock: 10,
     require_cash_shift_for_billing: true,
+    auto_print_receipt: true,
+    enable_ncf: true,
     role_permissions: DEFAULT_ROLE_PERMISSIONS,
   });
   const [loading, setLoading] = useState(true);
@@ -67,6 +69,8 @@ const Settings: React.FC = () => {
         currency: form.currency,
         default_min_stock: Number(form.default_min_stock),
         require_cash_shift_for_billing: form.require_cash_shift_for_billing ?? true,
+        auto_print_receipt: form.auto_print_receipt ?? true,
+        enable_ncf: form.enable_ncf ?? true,
         role_permissions: form.role_permissions ?? DEFAULT_ROLE_PERMISSIONS,
       });
       setForm(updated);
@@ -216,6 +220,30 @@ const Settings: React.FC = () => {
                   className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
                 />
                 Exigir turno de caja abierto (monto inicial) para poder facturar
+              </label>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.auto_print_receipt ?? true}
+                  onChange={e => setForm({ ...form, auto_print_receipt: e.target.checked })}
+                  className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                />
+                Generar/descargar recibo PDF automáticamente al completar la venta
+              </label>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.enable_ncf ?? true}
+                  onChange={e => setForm({ ...form, enable_ncf: e.target.checked })}
+                  className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                />
+                Habilitar comprobantes fiscales (NCF / DGII) en Facturación
               </label>
             </div>
           </div>

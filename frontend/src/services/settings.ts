@@ -18,6 +18,8 @@ export interface StoreSettings {
   currency: string;
   default_min_stock: number;
   require_cash_shift_for_billing?: boolean;
+  auto_print_receipt?: boolean;
+  enable_ncf?: boolean;
   role_permissions?: RolePermissions;
   updated_at?: string;
 }

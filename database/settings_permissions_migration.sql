@@ -9,3 +9,9 @@ ADD COLUMN IF NOT EXISTS role_permissions JSONB NOT NULL DEFAULT '{
 
 ALTER TABLE public.settings
 ADD COLUMN IF NOT EXISTS require_cash_shift_for_billing BOOLEAN NOT NULL DEFAULT true;
+
+ALTER TABLE public.settings
+ADD COLUMN IF NOT EXISTS auto_print_receipt BOOLEAN NOT NULL DEFAULT true;
+
+ALTER TABLE public.settings
+ADD COLUMN IF NOT EXISTS enable_ncf BOOLEAN NOT NULL DEFAULT true;

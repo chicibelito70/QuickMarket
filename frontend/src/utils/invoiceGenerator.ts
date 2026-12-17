@@ -16,6 +16,13 @@ export interface InvoiceData {
   received?: number;
   change?: number;
   customer?: SaleCustomer;
+  store?: {
+    name?: string;
+    rnc?: string;
+    address?: string;
+    phone?: string;
+    footer?: string;
+  };
 }
 
 const TYPE_TITLES: Record<InvoiceType, string> = {
@@ -47,7 +54,7 @@ export const buildInvoiceRows = (cart: CartItem[], taxRate: number): string[][] 
 
 /** Genera y descarga el ticket térmico (80 mm) con el formato de comprobante DGII. */
 export const generateInvoicePDF = ({
-  cart, totals, saleId, paymentMethod, invoiceType = 'normal', ncf, received, change, customer,
+  cart, totals, saleId, paymentMethod, invoiceType = 'normal', ncf, received, change, customer, store,
 }: InvoiceData) => {
   const doc = new jsPDF({ unit: 'mm', format: [80, 280] });
   const centerX = 40;
@@ -159,13 +166,13 @@ export const generateInvoicePDF = ({
   doc.text((change ?? 0).toFixed(2), 75, finalY, { align: 'right' });
 
   finalY += 10;
-  doc.text('Gracias por su compra, vuelva pronto', centerX, finalY, { align: 'center' });
+  doc.text(store?.footer || 'Gracias por su compra, vuelva pronto', centerX, finalY, { align: 'center' });
 
   // 5. Pie
   finalY += 8;
   doc.line(5, finalY, 75, finalY);
   finalY += 4;
-  doc.text('NIF: 123456000000002', 5, finalY);
+  doc.text(store?.rnc ? `RNC: ${store.rnc}` : 'NIF: 123456000000002', 5, finalY);
   finalY += 4;
   doc.text(`TRANSACCION NRO.: ${saleId.slice(0, 8).toUpperCase()}`, 5, finalY);
 
