@@ -4,7 +4,7 @@ API Express con TypeScript para las operaciones que requieren privilegios: venta
 
 ## Configuración
 
-Copia `.env.example` como `.env`. Al arrancar se validan las variables con zod; si falta
+Configura las variables en `backend/.env`. Al arrancar se validan con zod; si falta
 `SUPABASE_URL` o `SUPABASE_SERVICE_ROLE_KEY`, o alguna tiene un formato inválido, el servidor
 termina con código 1 y lista qué variable falla (sin mostrar su valor).
 

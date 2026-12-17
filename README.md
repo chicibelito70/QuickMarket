@@ -73,7 +73,7 @@ QuickMarket/
 
 ### 1. Variables de Entorno (.env)
 
-Cada proyecto incluye un `.env.example`. Cópialo como `.env` y completa los valores.
+Cada proyecto incluye un `.env`. Completa los valores necesarios en cada uno.
 
 **Frontend (`/frontend/.env`):**
 ```env
