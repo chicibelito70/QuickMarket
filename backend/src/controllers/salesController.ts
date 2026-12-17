@@ -80,11 +80,12 @@ export const createSale = async (req: Request, res: Response) => {
 
   const lines = mergeLines(input.items.map(({ product_id, quantity }) => ({ product_id, quantity })));
   const pricing = await loadPricing(lines.map(l => l.product_id));
+  const configuredTaxRate = await getConfiguredTaxRate();
   const priced: PricedLine[] = lines.map(l => {
     const { price, taxRate } = pricing.get(l.product_id)!;
-    return { ...l, unit_price: price, tax_rate: taxRate };
+    return { ...l, unit_price: price, tax_rate: configuredTaxRate === 0 ? 0 : taxRate };
   });
-  const totals = calculateSaleTotals(priced, await getConfiguredTaxRate());
+  const totals = calculateSaleTotals(priced, configuredTaxRate);
 
   const { data, error } = await supabase.rpc('create_sale', {
     p_user_id: userId,

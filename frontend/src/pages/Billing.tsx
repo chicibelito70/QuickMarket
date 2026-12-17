@@ -227,7 +227,7 @@ const Billing = () => {
   };
 
   const totals = getTotals();
-  const cartTaxRate = commonTaxRate(cart.map(i => i.tax_rate), taxRate);
+  const cartTaxRate = taxRate === 0 ? 0 : commonTaxRate(cart.map(i => i.tax_rate), taxRate);
   const shiftStarted = Boolean(cashStatus?.id);
 
   return (
