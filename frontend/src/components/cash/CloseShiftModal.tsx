@@ -14,6 +14,7 @@ interface CloseShiftModalProps {
 export const CloseShiftModal = ({ expected, onConfirm, onClose }: CloseShiftModalProps) => {
   const [realCash, setRealCash] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const counted = parseFloat(realCash);
@@ -22,7 +23,10 @@ export const CloseShiftModal = ({ expected, onConfirm, onClose }: CloseShiftModa
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (difference === null) return;
-    if (!window.confirm('¿Estás seguro de que deseas cerrar el turno? Una vez cerrado no se podrán registrar más movimientos.')) return;
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
